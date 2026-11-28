@@ -1,0 +1,10 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+-r requirements.txt
+transformers==4.38.2
+torch
+numpy>=1.26.0
+sentence-transformers>=2.5.0
+scikit-learn>=1.4.0
+faiss-cpu>=1.7.4
+neo4j>=5.17.0
+spacy>=3.7.0

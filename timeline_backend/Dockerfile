@@ -13,10 +13,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-
-# CRITICAL FOR CONFERENCE DEMOS: Pre-download HuggingFace model weights during the build phase.
-# Doing this prevents the container from pausing for 3 minutes to download models during a cold boot!
-RUN python -c "from transformers import pipeline; pipeline('ner', model='dslim/bert-base-NER', aggregation_strategy='simple')"
+# For the optional legacy ML pipeline (/api/v1/extract), also install requirements-ml.txt
+# and pre-cache google/flan-t5-base & all-MiniLM-L6-v2.
 
 COPY app/ ./app/
 

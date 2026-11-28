@@ -1,18 +1,26 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import EventCard from './EventCard';
+
+function parseDateKey(dateStr) {
+  if (!dateStr) return [Number.MAX_SAFE_INTEGER, 0, 0];
+  const match = String(dateStr).match(/^(-?\d+)(?:-(\d{1,2}))?(?:-(\d{1,2}))?/);
+  if (!match) return [Number.MAX_SAFE_INTEGER, 0, 0];
+  return [parseInt(match[1], 10), parseInt(match[2] || '1', 10), parseInt(match[3] || '1', 10)];
+}
 
 export default function TimelineView({ events, images = [] }) {
   const [openEvents, setOpenEvents] = useState(new Set());
   const cardRefs = useRef({});
 
-  if (!events || events.length === 0) return null;
-
-  const sorted = [...events].sort((a, b) => {
-    const da = a.date_normalized || a.date || '';
-    const db = b.date_normalized || b.date || '';
-    return da.localeCompare(db);
-  });
+  const sorted = useMemo(() => {
+    if (!events || events.length === 0) return [];
+    return [...events].sort((a, b) => {
+      const [ya, ma, da] = parseDateKey(a.date_normalized || a.date);
+      const [yb, mb, db] = parseDateKey(b.date_normalized || b.date);
+      return ya - yb || ma - mb || da - db;
+    });
+  }, [events]);
 
   const handleDotClick = useCallback((idx) => {
     setOpenEvents(prev => {
@@ -29,6 +37,8 @@ export default function TimelineView({ events, images = [] }) {
       return next;
     });
   }, []);
+
+  if (sorted.length === 0) return null;
 
   return (
     <div className="w-full max-w-5xl mx-auto relative pb-20">

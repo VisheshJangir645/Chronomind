@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
 import { Calendar, MapPin, User, ExternalLink, Link2, BarChart3 } from 'lucide-react';
 import { fetchEventDetails } from '../utils/fetchEventDetails';
 

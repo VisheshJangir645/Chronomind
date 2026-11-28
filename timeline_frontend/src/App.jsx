@@ -3,6 +3,9 @@ import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Loader2, AlertTriangle } from 'lucide-react';
 import TimelineView from './components/TimelineView';
+import ThemeToggle from './components/ThemeToggle';
+
+const API_URL = (import.meta.env.VITE_API_URL || 'https://chronomind-backend.onrender.com').replace(/\/+$/, '');
 
 function App() {
   const [query, setQuery] = useState('');
@@ -21,7 +24,7 @@ function App() {
     setMeta({ topic: '', summary: '', thumbnail: '', images: [] });
     
     try {
-      const response = await axios.post('https://chronomind-backend.onrender.com/api/v1/query', {
+      const response = await axios.post(`${API_URL}/api/v1/query`, {
         query: query.trim()
       }, { timeout: 60000 });
       
@@ -46,8 +49,8 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen relative overflow-x-hidden bg-slate-50">
-      
+    <div className="min-h-screen relative overflow-x-hidden bg-slate-50 dark:bg-background-dark">
+      <ThemeToggle />
       {/* Background Glows (dark mode only) */}
       <div className="fixed top-[-20%] left-[-10%] w-[50%] h-[50%] rounded-full bg-primary/5 dark:bg-primary/10 blur-[150px] pointer-events-none" />
       <div className="fixed bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-accent/3 dark:bg-accent/5 blur-[120px] pointer-events-none" />
