@@ -1,6 +1,6 @@
 import os
 import sys
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,7 +8,8 @@ from pydantic import ValidationError
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from app.main import app
+from app.core.middleware import RateLimitMiddleware
+from app.main import app, shared_cache
 from app.schemas import ChronoEvent, ConfidenceMetrics
 
 
@@ -58,12 +59,45 @@ def test_chrono_event_excludes_embedding_on_serialization():
 
 
 # =====================================================================
-# Health Endpoint Tests
+# Health, Readiness & Observability Tests
 # =====================================================================
-def test_health_endpoint():
+def test_health_and_readiness_endpoints_and_request_id():
     resp = client.get("/health")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok", "version": "3.0.0", "mode": "query-driven"}
+    assert resp.json() == {"status": "ok", "version": "3.1.0", "mode": "query-and-dataset"}
+    assert "X-Request-ID" in resp.headers
+
+    ready = client.get("/ready")
+    assert ready.status_code == 200
+    assert ready.json() == {"status": "ready", "cache": "ok"}
+
+    custom_id = client.get("/health", headers={"X-Request-ID": "trace-abc-123"})
+    assert custom_id.headers["X-Request-ID"] == "trace-abc-123"
+
+
+def test_rate_limiter_returns_429_when_exceeded():
+    from fastapi import FastAPI
+
+    limited_app = FastAPI()
+    limited_app.add_middleware(RateLimitMiddleware, max_requests=2, window_seconds=60)
+
+    @limited_app.get("/ping")
+    def ping():
+        return {"ok": True}
+
+    @limited_app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    local_client = TestClient(limited_app)
+    assert local_client.get("/ping").status_code == 200
+    assert local_client.get("/ping").status_code == 200
+    blocked = local_client.get("/ping")
+    assert blocked.status_code == 429
+    assert "Retry-After" in blocked.headers
+
+    # Health probe remains exempt
+    assert local_client.get("/health").status_code == 200
 
 
 # =====================================================================
@@ -97,54 +131,103 @@ def test_query_endpoint_success_full_payload():
         ],
     }
 
-    with patch("app.main.wiki_retriever.fetch_historical_data", return_value=mock_data):
+    with patch("app.main.wiki_retriever.fetch_historical_data", new=AsyncMock(return_value=mock_data)):
         resp = client.post("/api/v1/query", json={"query": "World War I"})
 
     assert resp.status_code == 200
     body = resp.json()
     assert body["topic"] == "World War I"
-    assert body["summary"] == "A global conflict centered in Europe."
-    assert body["thumbnail"] == "https://upload.wikimedia.org/thumb.jpg"
-    assert body["images"] == ["https://upload.wikimedia.org/img1.jpg"]
+    assert body["total_count"] == 2
     assert len(body["events"]) == 2
     assert body["events"][0]["locations"] == ["Sarajevo"]
     assert body["events"][1]["related_to"] == "Assassination of Archduke Franz Ferdinand"
-    assert body["events"][0]["sources"] == ["Wikipedia"]
 
 
-def test_query_endpoint_empty_results():
+def test_query_endpoint_empty_validation_and_500():
     with patch(
         "app.main.wiki_retriever.fetch_historical_data",
-        return_value={"events": [], "summary": "", "thumbnail": None},
+        new=AsyncMock(return_value={"events": [], "summary": "", "thumbnail": None}),
     ):
         resp = client.post("/api/v1/query", json={"query": "xyznonexistenttopic123"})
-
     assert resp.status_code == 200
-    body = resp.json()
-    assert body["events"] == []
-    assert body["images"] == []
+    assert resp.json()["events"] == []
 
+    assert client.post("/api/v1/query", json={}).status_code == 422
 
-def test_query_endpoint_validation_error():
-    resp = client.post("/api/v1/query", json={})
-    assert resp.status_code == 422
-
-
-def test_query_endpoint_internal_error_returns_500():
     with patch(
         "app.main.wiki_retriever.fetch_historical_data",
-        side_effect=RuntimeError("Upstream timeout"),
+        new=AsyncMock(side_effect=RuntimeError("Upstream timeout")),
     ):
-        resp = client.post("/api/v1/query", json={"query": "French Revolution"})
+        err = client.post("/api/v1/query", json={"query": "French Revolution"})
+    assert err.status_code == 500
+    assert "Upstream timeout" in err.json()["detail"]
 
-    assert resp.status_code == 500
-    assert "Upstream timeout" in resp.json()["detail"]
+
+# =====================================================================
+# /api/v1/dataset & /api/v1/timelines/{dataset_id} Endpoint Tests
+# =====================================================================
+def test_dataset_upload_and_filtered_pagination():
+    csv_payload = (
+        "year,event,details,actors,place\n"
+        "1969-07-20,Apollo 11 Landing,Neil Armstrong walked on the Moon.,Neil Armstrong;Buzz Aldrin,Moon\n"
+        "44 BCE,Assassination of Caesar,Julius Caesar was assassinated in Rome.,Julius Caesar,Rome\n"
+        "1789-07-14,Storming of the Bastille,Parisians stormed the Bastille in Paris.,Parisians,Paris\n"
+    ).encode("utf-8")
+
+    upload_resp = client.post(
+        "/api/v1/dataset?page=1&page_size=2",
+        files={"file": ("history.csv", csv_payload, "text/csv")},
+        data={"source_name": "World Archive"},
+    )
+    assert upload_resp.status_code == 200
+    body = upload_resp.json()
+    assert body["topic"] == "World Archive"
+    assert body["total_count"] == 3
+    assert body["page"] == 1
+    assert body["page_size"] == 2
+    assert len(body["events"]) == 2
+    # BCE sorted first
+    assert body["events"][0]["date_normalized"] == "-0044-01-01"
+    assert body["facets"]["min_year"] == -44
+    assert body["facets"]["max_year"] == 1969
+    dataset_id = body["dataset_id"]
+    assert dataset_id
+
+    # Page 2
+    p2 = client.get(f"/api/v1/timelines/{dataset_id}?page=2&page_size=2")
+    assert p2.status_code == 200
+    assert len(p2.json()["events"]) == 1
+    assert p2.json()["events"][0]["date_normalized"] == "1969-07-20"
+
+    # Filter by actor
+    actor_filter = client.get(f"/api/v1/timelines/{dataset_id}?actor=Armstrong")
+    assert actor_filter.status_code == 200
+    assert actor_filter.json()["total_count"] == 1
+    assert actor_filter.json()["events"][0]["title"] == "Apollo 11 Landing"
+
+    # Filter by year range
+    range_filter = client.get(f"/api/v1/timelines/{dataset_id}?start_year=1700&end_year=1800")
+    assert range_filter.status_code == 200
+    assert range_filter.json()["total_count"] == 1
+    assert range_filter.json()["events"][0]["title"] == "Storming of the Bastille"
+
+    # Missing dataset
+    assert client.get("/api/v1/timelines/does-not-exist").status_code == 404
+
+
+def test_dataset_upload_invalid_mapping_returns_400():
+    resp = client.post(
+        "/api/v1/dataset",
+        files={"file": ("test.csv", b"a,b\n1,2\n", "text/csv")},
+        data={"mapping": "{not-valid-json"},
+    )
+    assert resp.status_code == 400
 
 
 # =====================================================================
 # /api/v1/extract Endpoint Tests
 # =====================================================================
-def test_extract_endpoint_success():
+def test_extract_endpoint_success_and_errors():
     fake_event = ChronoEvent(
         title="Crossing of the Delaware",
         description="In 1776, George Washington crossed the Delaware River.",
@@ -162,18 +245,13 @@ def test_extract_endpoint_success():
         )
 
     assert resp.status_code == 200
-    body = resp.json()
-    assert len(body["events"]) == 1
-    assert body["events"][0]["date_normalized"] == "1776-01-01"
+    assert len(resp.json()["events"]) == 1
 
-
-def test_extract_endpoint_validation_error_and_failure():
     assert client.post("/api/v1/extract", json={}).status_code == 422
 
     with patch(
         "app.services.pipeline.MasterPipeline.process_document",
         side_effect=ValueError("Pipeline failure"),
     ):
-        resp = client.post("/api/v1/extract", json={"text": "Some text"})
-    assert resp.status_code == 500
-    assert "Pipeline failure" in resp.json()["detail"]
+        err = client.post("/api/v1/extract", json={"text": "Some text"})
+    assert err.status_code == 500

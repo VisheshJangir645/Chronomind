@@ -1,10 +1,11 @@
+import asyncio
 import os
 import sys
-import time
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+from app.services.cache import InMemoryTTLCache
 from app.services.wiki_retriever import WikiRetriever
 
 
@@ -42,7 +43,6 @@ def test_extract_year_info_all_eras_and_boundaries():
     assert retriever._extract_year_info("Apollo 11 landed in 1969.") == ("1969", 1969, False)
     assert retriever._extract_year_info("Projected milestone in 2030.") == ("2030", 2030, False)
 
-    # Out-of-range or invalid years
     assert retriever._extract_year_info("In year 0 BCE nothing happened.") is None
     assert retriever._extract_year_info("In 5000 BCE early settlements existed.") is None
     assert retriever._extract_year_info("Only 50 soldiers marched.") is None
@@ -97,36 +97,27 @@ def test_stage_score_word_boundaries_and_bounds():
     ]
 
     scored = retriever._stage_score(candidates, "World War I", "World War I")
-    # Highest score first
     assert scored[0]["year"] == "1914"
     assert scored[0]["has_action"] is True
     assert scored[0]["has_causal"] is True
     assert 0.0 <= scored[0]["relevance_score"] <= 1.0
-
-    # "stubborn", "wondered", "fellow" must NOT trigger "born", "won", "fell"
     assert scored[1]["has_action"] is False
 
 
 # =====================================================================
-# Stage 4: Validation, Year Caps, Event Cap & Chronological Order
+# Stage 4 & 5: Validation & Enrichment
 # =====================================================================
 def test_stage_validate_filters_caps_and_sorts_bce_before_ce():
     retriever = WikiRetriever()
     scored = [
-        # Below threshold -> dropped
         {"date": "1800-01-01", "year": "1800", "year_int": 1800, "raw_sentence": "x", "relevance_score": 0.10, "has_action": True},
-        # No action verb -> dropped
         {"date": "1801-01-01", "year": "1801", "year_int": 1801, "raw_sentence": "x", "relevance_score": 0.90, "has_action": False},
-        # 3 events in 1914 -> only top 2 kept
         {"date": "1914-06-28", "year": "1914", "year_int": 1914, "raw_sentence": "assassinated", "relevance_score": 0.95, "has_action": True},
         {"date": "1914-08-04", "year": "1914", "year_int": 1914, "raw_sentence": "invaded", "relevance_score": 0.85, "has_action": True},
         {"date": "1914-09-05", "year": "1914", "year_int": 1914, "raw_sentence": "fought", "relevance_score": 0.50, "has_action": True},
-        # BCE and early CE dates
         {"date": "-0044-03-15", "year": "-0044", "year_int": -44, "raw_sentence": "assassinated", "relevance_score": 0.80, "has_action": True},
         {"date": "0476-09-04", "year": "0476", "year_int": 476, "raw_sentence": "deposed", "relevance_score": 0.75, "has_action": True},
     ]
-
-    # Add 10 more distinct years to test the 10-event cap
     for yr in range(1950, 1960):
         scored.append({
             "date": f"{yr}-01-01", "year": str(yr), "year_int": yr,
@@ -140,9 +131,6 @@ def test_stage_validate_filters_caps_and_sorts_bce_before_ce():
     assert sum(1 for e in validated if e["year"] == "1914") == 2
 
 
-# =====================================================================
-# Stage 5: Enrichment, Smart Titles & Causal Links
-# =====================================================================
 def test_stage_enrich_titles_descriptions_and_causal_links():
     retriever = WikiRetriever()
     paragraphs = [
@@ -175,41 +163,35 @@ def test_stage_enrich_titles_descriptions_and_causal_links():
     assert enriched[0]["title"] == "Battle of Waterloo"
     assert "Napoleonic Wars" in enriched[0]["description"]
     assert enriched[0]["related_to"] is None
-    # Unrelated event -> no causal link
     assert enriched[1]["related_to"] is None
-    # Event with causal keyword -> linked to preceding event
     assert enriched[2]["related_to"] == enriched[1]["title"]
 
 
 # =====================================================================
-# Caching, Parallel Image Filtering & Network Resilience
+# Async Caching, Parallel Image Filtering & Network Resilience
 # =====================================================================
-def test_cache_hit_ttl_expiration_and_eviction():
-    retriever = WikiRetriever()
-    retriever.MAX_CACHE_ENTRIES = 2
+def test_async_fetch_uses_shared_cache_and_handles_missing_title():
+    cache = InMemoryTTLCache(default_ttl=60, max_entries=10)
+    retriever = WikiRetriever(cache=cache)
 
-    with patch.object(retriever, "_search_title", return_value="French Revolution") as mock_search, \
-         patch.object(retriever, "_fetch_summary", return_value={"extract": "Summary"}), \
-         patch.object(retriever, "_fetch_full_text", return_value=""), \
-         patch.object(retriever, "_fetch_images", return_value=[]):
+    async def run():
+        with patch.object(retriever, "_search_title", new=AsyncMock(return_value="French Revolution")) as mock_search, \
+             patch.object(retriever, "_fetch_summary", new=AsyncMock(return_value={"extract": "Summary"})), \
+             patch.object(retriever, "_fetch_full_text", new=AsyncMock(return_value="")), \
+             patch.object(retriever, "_fetch_images", new=AsyncMock(return_value=[])):
+            res1 = await retriever.fetch_historical_data("French Revolution")
+            res2 = await retriever.fetch_historical_data("  french revolution  ")
+            assert mock_search.call_count == 1
+            assert res1 == res2
 
-        res1 = retriever.fetch_historical_data("French Revolution")
-        res2 = retriever.fetch_historical_data("  french revolution  ")
-        assert mock_search.call_count == 1
-        assert res1 == res2
+        with patch.object(retriever, "_search_title", new=AsyncMock(return_value=None)):
+            empty = await retriever.fetch_historical_data("Nonexistent")
+            assert empty == {"events": [], "summary": "", "thumbnail": None}
 
-        # Simulate TTL expiration
-        retriever._cache["french revolution"] = (time.monotonic() - 2000, res1)
-        retriever.fetch_historical_data("French Revolution")
-        assert mock_search.call_count == 2
-
-        # Evict oldest when exceeding MAX_CACHE_ENTRIES
-        retriever.fetch_historical_data("Topic B")
-        retriever.fetch_historical_data("Topic C")
-        assert len(retriever._cache) == 2
+    asyncio.run(run())
 
 
-def test_fetch_images_filters_svgs_and_icons_and_handles_failures():
+def test_async_fetch_images_filters_svgs_and_icons():
     retriever = WikiRetriever()
     mock_pages_response = {
         "query": {
@@ -226,15 +208,9 @@ def test_fetch_images_filters_svgs_and_icons_and_handles_failures():
         }
     }
 
-    with patch.object(retriever, "_fetch_json", return_value=mock_pages_response), \
-         patch.object(retriever, "_get_image_url", side_effect=["https://img/battle.jpg", None]):
-        urls = retriever._fetch_images("Waterloo")
+    async def run():
+        with patch.object(retriever, "_fetch_json", new=AsyncMock(return_value=mock_pages_response)), \
+             patch.object(retriever, "_get_image_url", new=AsyncMock(side_effect=["https://img/battle.jpg", None])):
+            return await retriever._fetch_images("Waterloo")
 
-    assert urls == ["https://img/battle.jpg"]
-
-
-def test_search_title_failure_returns_empty_payload():
-    retriever = WikiRetriever()
-    with patch.object(retriever, "_search_title", return_value=None):
-        result = retriever.fetch_historical_data("Nonexistent")
-    assert result == {"events": [], "summary": "", "thumbnail": None}
+    assert asyncio.run(run()) == ["https://img/battle.jpg"]

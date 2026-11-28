@@ -1,13 +1,16 @@
-import re
-import time
+import asyncio
 import logging
-import urllib.request
+import re
 import urllib.parse
-import json
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
-from typing import List, Dict, Optional, Tuple
 from difflib import SequenceMatcher
+from typing import Dict, List, Optional, Tuple
+
+import httpx
+
+from app.core.config import settings
+from app.services.cache import CacheBackend, InMemoryTTLCache
+from app.services.date_normalizer import extract_full_date, extract_year_info
 
 logger = logging.getLogger(__name__)
 
@@ -62,8 +65,6 @@ CAUSAL_PATTERN = re.compile(r'\b(?:' + '|'.join(re.escape(k) for k in CAUSAL_KEY
 # Precompiled extraction regexes
 SENTENCE_SPLIT_RE = re.compile(r'(?<=[.!?])\s+')
 WORD_RE = re.compile(r'\b[a-z]{3,}\b')
-BCE_RE = re.compile(r'\b(\d{1,4})\s*(?:BCE|BC)\b')
-CE_RE = re.compile(r'\b(\d{3,4})\s*(?:CE|AD)?\b')
 PROPER_NOUN_RE = re.compile(r'\b([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*)\b')
 LOCATION_RE = re.compile(r'(?:in|at|near|from|to)\s+(?:the\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)')
 NAMED_EVENT_RE = re.compile(
@@ -80,48 +81,55 @@ SKIP_PROPER_NOUNS = frozenset({
     'however', 'although', 'meanwhile', 'furthermore', 'moreover',
 })
 
-MONTHS = {
-    'January': '01', 'February': '02', 'March': '03', 'April': '04',
-    'May': '05', 'June': '06', 'July': '07', 'August': '08',
-    'September': '09', 'October': '10', 'November': '11', 'December': '12',
-}
-
 
 class WikiRetriever:
     """
-    Intelligent Wikipedia retriever with 5-stage pipeline:
+    Async Wikipedia retriever with 5-stage pipeline and shared CacheBackend:
     FETCH -> CLEAN -> EXTRACT -> SCORE & VALIDATE -> ENRICH
     """
     BASE_URL = "https://en.wikipedia.org/api/rest_v1"
     SEARCH_URL = "https://en.wikipedia.org/w/api.php"
     USER_AGENT = "ChronoMind/3.1"
-    CACHE_TTL_SECONDS = 1800
-    MAX_CACHE_ENTRIES = 128
 
-    def __init__(self):
-        self._cache: Dict[str, Tuple[float, Dict]] = {}
+    def __init__(self, cache: Optional[CacheBackend] = None):
+        self.cache: CacheBackend = cache or InMemoryTTLCache(
+            default_ttl=settings.cache_ttl_seconds,
+            max_entries=settings.max_cache_entries,
+        )
+        self._client: Optional[httpx.AsyncClient] = None
 
-    def fetch_historical_data(self, query: str) -> Dict:
-        cache_key = query.strip().lower()
-        now = time.monotonic()
-        cached = self._cache.get(cache_key)
-        if cached and (now - cached[0]) < self.CACHE_TTL_SECONDS:
+    async def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(
+                headers={"User-Agent": self.USER_AGENT},
+                timeout=httpx.Timeout(10.0),
+                limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
+            )
+        return self._client
+
+    async def close(self) -> None:
+        if self._client and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
+
+    async def fetch_historical_data(self, query: str) -> Dict:
+        cache_key = f"wiki:{query.strip().lower()}"
+        cached = await self.cache.get(cache_key)
+        if cached is not None:
             logger.info(f"WikiRetriever: Cache hit for '{query}'")
-            return cached[1]
+            return cached
 
         logger.info(f"WikiRetriever: Processing query '{query}'")
 
-        title = self._search_title(query)
+        title = await self._search_title(query)
         if not title:
             return {"events": [], "summary": "", "thumbnail": None}
 
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            summary_future = pool.submit(self._fetch_summary, title)
-            text_future = pool.submit(self._fetch_full_text, title)
-            images_future = pool.submit(self._fetch_images, title)
-            summary_data = summary_future.result()
-            full_text = text_future.result()
-            images = images_future.result()
+        summary_data, full_text, images = await asyncio.gather(
+            self._fetch_summary(title),
+            self._fetch_full_text(title),
+            self._fetch_images(title),
+        )
 
         clean_paragraphs = self._stage_clean(full_text)
         candidates = self._stage_extract(clean_paragraphs)
@@ -139,11 +147,7 @@ class WikiRetriever:
             "images": images,
         }
 
-        if len(self._cache) >= self.MAX_CACHE_ENTRIES:
-            oldest_key = min(self._cache, key=lambda k: self._cache[k][0])
-            self._cache.pop(oldest_key, None)
-        self._cache[cache_key] = (now, result)
-
+        await self.cache.set(cache_key, result, ttl_seconds=settings.cache_ttl_seconds)
         return result
 
     # =================================================================
@@ -360,56 +364,57 @@ class WikiRetriever:
         return clause[:62] + '...' if len(clause) > 65 else clause
 
     # =================================================================
-    # WIKIPEDIA API HELPERS
+    # WIKIPEDIA ASYNC API HELPERS
     # =================================================================
-    def _fetch_json(self, url: str, timeout: int = 10) -> Dict:
-        req = urllib.request.Request(url, headers={"User-Agent": self.USER_AGENT})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode())
+    async def _fetch_json(self, url: str, timeout: float = 10.0) -> Dict:
+        client = await self._get_client()
+        resp = await client.get(url, timeout=timeout)
+        resp.raise_for_status()
+        return resp.json()
 
-    def _search_title(self, query: str) -> Optional[str]:
+    async def _search_title(self, query: str) -> Optional[str]:
         params = urllib.parse.urlencode({
             "action": "query", "list": "search",
-            "srsearch": query, "srlimit": 1, "format": "json"
+            "srsearch": query, "srlimit": 1, "format": "json",
         })
         try:
-            data = self._fetch_json(f"{self.SEARCH_URL}?{params}")
+            data = await self._fetch_json(f"{self.SEARCH_URL}?{params}")
             results = data.get("query", {}).get("search", [])
             return results[0]["title"] if results else None
         except Exception as e:
             logger.error(f"Search failed: {e}")
             return None
 
-    def _fetch_summary(self, title: str) -> Dict:
+    async def _fetch_summary(self, title: str) -> Dict:
         encoded = urllib.parse.quote(title, safe='')
         try:
-            return self._fetch_json(f"{self.BASE_URL}/page/summary/{encoded}")
+            return await self._fetch_json(f"{self.BASE_URL}/page/summary/{encoded}")
         except Exception as e:
             logger.error(f"Summary fetch failed: {e}")
             return {}
 
-    def _fetch_full_text(self, title: str) -> str:
+    async def _fetch_full_text(self, title: str) -> str:
         params = urllib.parse.urlencode({
             "action": "query", "titles": title,
             "prop": "extracts", "explaintext": True,
-            "exlimit": 1, "format": "json"
+            "exlimit": 1, "format": "json",
         })
         try:
-            data = self._fetch_json(f"{self.SEARCH_URL}?{params}")
+            data = await self._fetch_json(f"{self.SEARCH_URL}?{params}")
             for pdata in data.get("query", {}).get("pages", {}).values():
                 return pdata.get("extract", "")
         except Exception as e:
             logger.error(f"Full text fetch failed: {e}")
         return ""
 
-    def _fetch_images(self, title: str) -> List[str]:
+    async def _fetch_images(self, title: str) -> List[str]:
         params = urllib.parse.urlencode({
             "action": "query", "titles": title,
-            "prop": "images", "imlimit": 10, "format": "json"
+            "prop": "images", "imlimit": 10, "format": "json",
         })
         candidate_titles = []
         try:
-            data = self._fetch_json(f"{self.SEARCH_URL}?{params}")
+            data = await self._fetch_json(f"{self.SEARCH_URL}?{params}")
             for pdata in data.get("query", {}).get("pages", {}).values():
                 for img in pdata.get("images", []):
                     img_title = img.get("title", "")
@@ -426,16 +431,16 @@ class WikiRetriever:
         if not candidate_titles:
             return []
 
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            return [u for u in pool.map(self._get_image_url, candidate_titles) if u]
+        urls = await asyncio.gather(*(self._get_image_url(t) for t in candidate_titles))
+        return [u for u in urls if u]
 
-    def _get_image_url(self, image_title: str) -> Optional[str]:
+    async def _get_image_url(self, image_title: str) -> Optional[str]:
         params = urllib.parse.urlencode({
             "action": "query", "titles": image_title,
-            "prop": "imageinfo", "iiprop": "url", "format": "json"
+            "prop": "imageinfo", "iiprop": "url", "format": "json",
         })
         try:
-            data = self._fetch_json(f"{self.SEARCH_URL}?{params}", timeout=5)
+            data = await self._fetch_json(f"{self.SEARCH_URL}?{params}", timeout=5.0)
             for pdata in data.get("query", {}).get("pages", {}).values():
                 info = pdata.get("imageinfo", [{}])
                 if info:
@@ -445,31 +450,10 @@ class WikiRetriever:
         return None
 
     def _extract_year_info(self, sentence: str) -> Optional[Tuple[str, int, bool]]:
-        bce_match = BCE_RE.search(sentence)
-        if bce_match:
-            year_val = int(bce_match.group(1))
-            if 1 <= year_val <= 4000:
-                return str(year_val).zfill(4), -year_val, True
-
-        ce_match = CE_RE.search(sentence)
-        if ce_match:
-            year_val = int(ce_match.group(1))
-            if 100 <= year_val <= 2030:
-                return str(year_val).zfill(4), year_val, False
-
-        return None
+        return extract_year_info(sentence)
 
     def _extract_full_date(self, sentence: str, year: str, is_bce: bool = False) -> str:
-        raw_year = str(int(year))
-        prefix = f"-{year}" if is_bce else year
-        for mname, mnum in MONTHS.items():
-            m1 = re.search(rf'{mname}\s+(\d{{1,2}}),?\s+{raw_year}', sentence)
-            if m1:
-                return f"{prefix}-{mnum}-{m1.group(1).zfill(2)}"
-            m2 = re.search(rf'(\d{{1,2}})\s+{mname}\s+{raw_year}', sentence)
-            if m2:
-                return f"{prefix}-{mnum}-{m2.group(1).zfill(2)}"
-        return f"{prefix}-01-01"
+        return extract_full_date(sentence, year, is_bce)
 
     def _extract_proper_nouns(self, sentence: str) -> List[str]:
         return [

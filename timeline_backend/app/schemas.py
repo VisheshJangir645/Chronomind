@@ -2,18 +2,39 @@ import uuid
 from pydantic import BaseModel, Field
 from typing import List, Optional
 
+
 class TextRequest(BaseModel):
     text: str = Field(..., description="Unstructured historical text to parse")
     base_date: Optional[str] = None
 
+
 class QueryRequest(BaseModel):
     query: str = Field(..., description="Topic, person, or event to generate timeline for")
+
+
+class ColumnMapping(BaseModel):
+    date: Optional[str] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
+    people: Optional[str] = None
+    locations: Optional[str] = None
+    source: Optional[str] = None
+
+
+class DatasetFacets(BaseModel):
+    total_count: int
+    min_year: Optional[int] = None
+    max_year: Optional[int] = None
+    available_actors: List[str] = Field(default_factory=list)
+    available_locations: List[str] = Field(default_factory=list)
+
 
 class ConfidenceMetrics(BaseModel):
     overall_score: float = Field(..., ge=0.0, le=1.0)
     model_probability: float
     source_agreement: float
     temporal_consistency: float
+
 
 class ChronoEvent(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -35,9 +56,15 @@ class ChronoEvent(BaseModel):
     related_to: Optional[str] = Field(None, description="Title of the causally preceding event")
     embedding: Optional[List[float]] = Field(None, exclude=True)
 
+
 class TimelineResponse(BaseModel):
     events: List[ChronoEvent]
     topic: Optional[str] = None
     summary: Optional[str] = None
     thumbnail: Optional[str] = None
     images: List[str] = Field(default_factory=list)
+    dataset_id: Optional[str] = None
+    total_count: Optional[int] = None
+    page: Optional[int] = None
+    page_size: Optional[int] = None
+    facets: Optional[DatasetFacets] = None
