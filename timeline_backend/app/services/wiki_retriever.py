@@ -89,7 +89,7 @@ class WikiRetriever:
     """
     BASE_URL = "https://en.wikipedia.org/api/rest_v1"
     SEARCH_URL = "https://en.wikipedia.org/w/api.php"
-    USER_AGENT = "ChronoMind/3.1"
+    USER_AGENT = "ChronoMind/3.1 (https://github.com/VisheshJangir645/Chronomind)"
 
     def __init__(self, cache: Optional[CacheBackend] = None):
         self.cache: CacheBackend = cache or InMemoryTTLCache(
@@ -103,6 +103,7 @@ class WikiRetriever:
             self._client = httpx.AsyncClient(
                 headers={"User-Agent": self.USER_AGENT},
                 timeout=httpx.Timeout(10.0),
+                follow_redirects=True,
                 limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
             )
         return self._client
