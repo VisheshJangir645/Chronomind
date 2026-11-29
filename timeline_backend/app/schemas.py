@@ -10,6 +10,10 @@ class TextRequest(BaseModel):
 
 class QueryRequest(BaseModel):
     query: str = Field(..., description="Topic, person, or event to generate timeline for")
+    sources: Optional[List[str]] = Field(
+        default=None,
+        description="Optional list of source providers: wikipedia, wikidata, loc, openalex",
+    )
 
 
 class ColumnMapping(BaseModel):

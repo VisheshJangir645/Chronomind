@@ -60,6 +60,7 @@ export function ChronologyWorkspace({
   const [zoom, setZoom] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeActor, setActiveActor] = useState<string>("All");
+  const [activeSource, setActiveSource] = useState<string>("All");
   const [searchTerm, setSearchTerm] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -71,6 +72,14 @@ export function ChronologyWorkspace({
       return ya - yb || ma - mb || da - db;
     });
   }, [timeline?.events]);
+
+  const sourceTabs = useMemo(() => {
+    const unique = new Set<string>();
+    for (const ev of sortedEvents) {
+      for (const src of ev.sources) unique.add(src);
+    }
+    return unique.size > 1 ? ["All", ...Array.from(unique)] : [];
+  }, [sortedEvents]);
 
   const actorTabs = useMemo(() => {
     const facetActors = timeline?.facets?.available_actors ?? [];
@@ -87,10 +96,14 @@ export function ChronologyWorkspace({
   }, [sortedEvents, timeline?.facets?.available_actors]);
 
   const visibleEvents = useMemo(() => {
-    if (timeline?.dataset_id) return sortedEvents;
-    if (activeActor === "All") return sortedEvents;
-    return sortedEvents.filter((ev) => ev.people.includes(activeActor));
-  }, [activeActor, sortedEvents, timeline?.dataset_id]);
+    let list = sortedEvents;
+    if (activeSource !== "All") {
+      list = list.filter((ev) => ev.sources.includes(activeSource));
+    }
+    if (timeline?.dataset_id) return list;
+    if (activeActor === "All") return list;
+    return list.filter((ev) => ev.people.includes(activeActor));
+  }, [activeActor, activeSource, sortedEvents, timeline?.dataset_id]);
 
   const selectedIndex = useMemo(() => {
     if (visibleEvents.length === 0) return -1;
@@ -231,6 +244,18 @@ export function ChronologyWorkspace({
             ) : null}
           </div>
           <div className="chronomind-controls">
+            {sourceTabs.length > 0 ? (
+              <Tabs.Root
+                variant="segmented"
+                shape="pill"
+                surface="glass"
+                tone="glass"
+                value={activeSource}
+                onValueChange={(v) => setActiveSource(String(v))}
+              >
+                <Tabs.List items={sourceTabs.map((src) => ({ value: src, label: src }))} />
+              </Tabs.Root>
+            ) : null}
             {actorTabs.length > 1 ? (
               <Tabs.Root
                 variant="segmented"
@@ -398,10 +423,27 @@ export function ChronologyWorkspace({
                 </article>
                 <aside className="chronomind-source-sheet">
                   <div className="chronomind-label">TRACE / EVIDENCE</div>
+                  {selected.conflict_flag ? (
+                    <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                      Date conflict detected across sources
+                    </div>
+                  ) : null}
                   <div className="chronomind-confidence">
                     <span>{selected.confidence ? "Confidence" : "Relevance"}</span>
                     <strong>{confidencePercent}</strong>
                   </div>
+                  {selected.confidence ? (
+                    <>
+                      <div className="chronomind-source-row">
+                        <span>Source agreement</span>
+                        <span>{Math.round(selected.confidence.source_agreement * 100)}%</span>
+                      </div>
+                      <div className="chronomind-source-row">
+                        <span>Temporal consistency</span>
+                        <span>{Math.round(selected.confidence.temporal_consistency * 100)}%</span>
+                      </div>
+                    </>
+                  ) : null}
                   <div className="chronomind-source-row">
                     <span>Sources</span>
                     <span>{selected.sources.join(", ")}</span>
@@ -414,6 +456,15 @@ export function ChronologyWorkspace({
                     <span>Preceding link</span>
                     <span>{selected.related_to ? selected.related_to.slice(0, 28) : "Root event"}</span>
                   </div>
+                  {selected.key_facts.length > 0 ? (
+                    <div className="mt-3 space-y-1 border-t border-white/10 pt-2 text-xs text-q-text-secondary">
+                      {selected.key_facts.slice(0, 3).map((fact) => (
+                        <p key={fact} className="line-clamp-2">
+                          • {fact}
+                        </p>
+                      ))}
+                    </div>
+                  ) : null}
                   <div className="mt-3 flex flex-col gap-2">
                     <Button variant="primary" size="sm" onClick={() => onReconstructEvent(selected)}>
                       Reconstruct moment

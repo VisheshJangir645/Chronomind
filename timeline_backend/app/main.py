@@ -12,6 +12,7 @@ from app.core.middleware import RateLimitMiddleware, RequestIDMiddleware
 from app.schemas import ChronoEvent, ColumnMapping, DatasetFacets, QueryRequest, TextRequest, TimelineResponse
 from app.services.cache import create_cache_backend
 from app.services.dataset_ingestor import dataset_ingestor
+from app.services.source_aggregator import source_aggregator
 from app.services.wiki_retriever import wiki_retriever
 
 logging.basicConfig(level=logging.INFO)
@@ -23,6 +24,7 @@ shared_cache = create_cache_backend(
     max_entries=settings.max_cache_entries,
 )
 wiki_retriever.cache = shared_cache
+source_aggregator.cache = shared_cache
 
 
 @asynccontextmanager
@@ -30,6 +32,7 @@ async def lifespan(app: FastAPI):
     logger.info("Starting ChronoMind API (v3.1.0)...")
     yield
     await wiki_retriever.close()
+    await source_aggregator.close()
     await shared_cache.close()
     logger.info("Shutting down ChronoMind API...")
 
@@ -59,27 +62,18 @@ app.add_middleware(
 @app.post("/api/v1/query", response_model=TimelineResponse, summary="Generate timeline from query")
 async def query_timeline(request: QueryRequest):
     """
-    Accepts a topic/person/event query. Fetches Wikipedia data asynchronously,
-    extracts events, and returns a structured chronological timeline.
+    Accepts a topic/person/event query. Fetches data concurrently from Wikipedia,
+    Wikidata, Library of Congress, and OpenAlex, corroborates events, and returns
+    a confidence-scored chronological timeline.
     """
     try:
-        data = await wiki_retriever.fetch_historical_data(request.query)
+        data = await source_aggregator.fetch_aggregated_timeline(
+            request.query,
+            sources=request.sources,
+        )
 
-        events = [
-            ChronoEvent(
-                id=str(uuid.uuid4()),
-                title=raw.get("title", "Historical Event"),
-                description=raw.get("description", ""),
-                date_normalized=raw.get("date", "Unknown"),
-                raw_date_string=raw.get("date", ""),
-                people=raw.get("people", []),
-                locations=[raw.get("location")] if raw.get("location") else [],
-                relevance_score=raw.get("relevance_score"),
-                related_to=raw.get("related_to"),
-                sources=["Wikipedia"],
-            )
-            for raw in data.get("events", [])
-        ]
+        events = [ChronoEvent(**ev) for ev in data.get("events", [])]
+        facets_raw = data.get("facets")
 
         return TimelineResponse(
             events=events,
@@ -88,6 +82,7 @@ async def query_timeline(request: QueryRequest):
             thumbnail=data.get("thumbnail"),
             images=data.get("images", []),
             total_count=len(events),
+            facets=DatasetFacets(**facets_raw) if facets_raw else None,
         )
     except Exception as e:
         logger.error(f"Query pipeline failed: {e}")

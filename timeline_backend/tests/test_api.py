@@ -115,27 +115,33 @@ def test_query_endpoint_success_full_payload():
         "images": ["https://upload.wikimedia.org/img1.jpg"],
         "events": [
             {
-                "date": "1914-06-28",
+                "id": "ev-1",
+                "date_normalized": "1914-06-28",
+                "raw_date_string": "1914-06-28",
                 "title": "Assassination of Archduke Franz Ferdinand",
                 "description": "Archduke Franz Ferdinand was assassinated in Sarajevo on June 28, 1914.",
                 "people": ["Archduke Franz Ferdinand"],
-                "location": "Sarajevo",
+                "locations": ["Sarajevo"],
+                "sources": ["Wikipedia", "Wikidata"],
                 "relevance_score": 0.92,
                 "related_to": None,
             },
             {
-                "date": "1918-11-11",
+                "id": "ev-2",
+                "date_normalized": "1918-11-11",
+                "raw_date_string": "1918-11-11",
                 "title": "Armistice of Compiègne",
                 "description": "Germany signed an armistice ending fighting on November 11, 1918.",
                 "people": ["Germany"],
-                "location": "Compiègne",
+                "locations": ["Compiègne"],
+                "sources": ["Wikipedia"],
                 "relevance_score": 0.88,
                 "related_to": "Assassination of Archduke Franz Ferdinand",
             },
         ],
     }
 
-    with patch("app.main.wiki_retriever.fetch_historical_data", new=AsyncMock(return_value=mock_data)):
+    with patch("app.main.source_aggregator.fetch_aggregated_timeline", new=AsyncMock(return_value=mock_data)):
         resp = client.post("/api/v1/query", json={"query": "World War I"})
 
     assert resp.status_code == 200
@@ -149,7 +155,7 @@ def test_query_endpoint_success_full_payload():
 
 def test_query_endpoint_empty_validation_and_500():
     with patch(
-        "app.main.wiki_retriever.fetch_historical_data",
+        "app.main.source_aggregator.fetch_aggregated_timeline",
         new=AsyncMock(return_value={"events": [], "summary": "", "thumbnail": None}),
     ):
         resp = client.post("/api/v1/query", json={"query": "xyznonexistenttopic123"})
@@ -159,7 +165,7 @@ def test_query_endpoint_empty_validation_and_500():
     assert client.post("/api/v1/query", json={}).status_code == 422
 
     with patch(
-        "app.main.wiki_retriever.fetch_historical_data",
+        "app.main.source_aggregator.fetch_aggregated_timeline",
         new=AsyncMock(side_effect=RuntimeError("Upstream timeout")),
     ):
         err = client.post("/api/v1/query", json={"query": "French Revolution"})
