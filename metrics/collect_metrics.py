@@ -1,0 +1,630 @@
+"""
+ChronoMind Honest Metrics Collector.
+
+Measures exact, reproducible metrics across the entire repository:
+- Git history & codebase inventory
+- Existing backend/frontend test suites & line coverage
+- Date normalization & TemporalReasoner accuracy
+- WikiRetriever 5-stage pipeline precision/recall/F1 & noise rejection
+- DatasetIngestor multi-format accuracy, guardrails & 1,000-row throughput
+- Legacy MasterPipeline runtime mode & fallback verification
+- API endpoint latency, cache hit/miss, and rate-limiter enforcement
+- Frontend production bundle sizes
+
+Outputs: metrics/metrics_snapshot.json
+"""
+
+from __future__ import annotations
+
+import asyncio
+import gzip
+import importlib
+import json
+import os
+import re
+import statistics
+import subprocess
+import sys
+import time
+import trace
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List
+from unittest.mock import AsyncMock, patch
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+BACKEND_DIR = ROOT_DIR / "timeline_backend"
+FRONTEND_DIR = ROOT_DIR / "timeline_frontend"
+METRICS_DIR = ROOT_DIR / "metrics"
+FIXTURES_PATH = METRICS_DIR / "fixtures" / "benchmark_cases.json"
+SNAPSHOT_PATH = METRICS_DIR / "metrics_snapshot.json"
+
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+
+def _count_lines(path: Path) -> Dict[str, int]:
+    text = path.read_text(encoding="utf-8", errors="replace")
+    lines = text.splitlines()
+    non_empty = sum(1 for ln in lines if ln.strip())
+    return {"total": len(lines), "non_empty": non_empty}
+
+
+def collect_git_metrics() -> Dict[str, Any]:
+    log_proc = subprocess.run(
+        ["git", "log", "--format=%H|%ad|%s", "--date=iso-strict"],
+        cwd=ROOT_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    commits = []
+    for line in log_proc.stdout.strip().splitlines():
+        if not line.strip():
+            continue
+        sha, date_str, subject = line.split("|", 2)
+        commits.append({"sha": sha[:7], "date": date_str, "subject": subject})
+
+    return {
+        "total_commits": len(commits),
+        "first_commit_date": commits[-1]["date"] if commits else None,
+        "latest_commit_date": commits[0]["date"] if commits else None,
+        "latest_commit_subject": commits[0]["subject"] if commits else None,
+        "commits": commits,
+    }
+
+
+def collect_codebase_metrics() -> Dict[str, Any]:
+    groups = {
+        "backend_app": (BACKEND_DIR / "app", {".py"}),
+        "backend_tests": (BACKEND_DIR / "tests", {".py"}),
+        "frontend_src": (FRONTEND_DIR / "src", {".js", ".jsx", ".css"}),
+        "frontend_tests": (FRONTEND_DIR / "tests", {".js", ".mjs"}),
+        "docs": (ROOT_DIR / "docs", {".md"}),
+    }
+
+    summary: Dict[str, Any] = {}
+    total_files = 0
+    total_lines = 0
+
+    for name, (base_dir, exts) in groups.items():
+        files = [
+            p
+            for p in base_dir.rglob("*")
+            if p.is_file()
+            and p.suffix in exts
+            and "__pycache__" not in p.parts
+            and "node_modules" not in p.parts
+        ]
+        file_count = len(files)
+        lines_total = 0
+        lines_non_empty = 0
+        for f in files:
+            counts = _count_lines(f)
+            lines_total += counts["total"]
+            lines_non_empty += counts["non_empty"]
+
+        summary[name] = {
+            "files": file_count,
+            "total_lines": lines_total,
+            "non_empty_lines": lines_non_empty,
+        }
+        total_files += file_count
+        total_lines += lines_total
+
+    packages = [
+        "fastapi",
+        "httpx",
+        "pydantic",
+        "dateutil",
+        "transformers",
+        "torch",
+        "sentence_transformers",
+        "faiss",
+        "neo4j",
+        "spacy",
+        "redis",
+    ]
+    installed_packages = {}
+    for pkg in packages:
+        try:
+            importlib.import_module(pkg)
+            installed_packages[pkg] = True
+        except ImportError:
+            installed_packages[pkg] = False
+
+    return {
+        "groups": summary,
+        "total_tracked_source_and_doc_files": total_files,
+        "total_tracked_lines": total_lines,
+        "runtime_packages": installed_packages,
+    }
+
+
+def _count_executable_py_lines(py_file: Path) -> int:
+    count = 0
+    in_docstring = False
+    delim = ""
+    for raw in py_file.read_text(encoding="utf-8", errors="replace").splitlines():
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        if in_docstring:
+            if delim in s:
+                in_docstring = False
+            continue
+        if s.startswith('"""') or s.startswith("'''"):
+            delim = s[:3]
+            if s.count(delim) == 1:
+                in_docstring = True
+            continue
+        count += 1
+    return count
+
+
+def collect_test_and_coverage_metrics() -> Dict[str, Any]:
+    # 1. Run backend pytest suite
+    t0 = time.perf_counter()
+    pytest_proc = subprocess.run(
+        [sys.executable, "-m", "pytest", "timeline_backend/tests", "-v"],
+        cwd=ROOT_DIR,
+        capture_output=True,
+        text=True,
+    )
+    backend_duration_s = round(time.perf_counter() - t0, 3)
+    passed_match = re.search(r"(\d+)\s+passed", pytest_proc.stdout)
+    failed_match = re.search(r"(\d+)\s+failed", pytest_proc.stdout)
+    skipped_match = re.search(r"(\d+)\s+skipped", pytest_proc.stdout)
+
+    # 2. Measure backend line coverage using stdlib trace
+    import pytest as pytest_mod
+
+    app_dir = (BACKEND_DIR / "app").resolve()
+    tracer = trace.Trace(count=1, trace=0)
+    tracer.runfunc(pytest_mod.main, ["-q", str(BACKEND_DIR / "tests")])
+    results = tracer.results()
+
+    executed_by_file: Dict[Path, set] = {}
+    for (filename, lineno), hit_count in results.counts.items():
+        if hit_count <= 0:
+            continue
+        p = Path(filename).resolve()
+        if app_dir in p.parents and p.suffix == ".py":
+            executed_by_file.setdefault(p, set()).add(lineno)
+
+    per_module_cov: Dict[str, Any] = {}
+    total_exec_lines = 0
+    total_hit_lines = 0
+    for py_file in sorted(app_dir.rglob("*.py")):
+        if "__pycache__" in py_file.parts or py_file.name == "__init__.py":
+            continue
+        exec_lines = _count_executable_py_lines(py_file)
+        hits = len(executed_by_file.get(py_file.resolve(), set()))
+        capped_hits = min(hits, exec_lines)
+        total_exec_lines += exec_lines
+        total_hit_lines += capped_hits
+        rel = py_file.relative_to(BACKEND_DIR).as_posix()
+        per_module_cov[rel] = {
+            "executable_lines": exec_lines,
+            "executed_lines": capped_hits,
+            "coverage_pct": round((capped_hits / exec_lines) * 100, 1) if exec_lines else 100.0,
+        }
+
+    # 3. Run frontend node tests
+    t1 = time.perf_counter()
+    node_proc = subprocess.run(
+        ["node", "--test", "timeline_frontend/tests/fetchEventDetails.test.mjs"],
+        cwd=ROOT_DIR,
+        capture_output=True,
+        text=True,
+    )
+    frontend_duration_s = round(time.perf_counter() - t1, 3)
+    fe_tests = re.search(r"tests\s+(\d+)", node_proc.stdout)
+    fe_pass = re.search(r"pass\s+(\d+)", node_proc.stdout)
+    fe_fail = re.search(r"fail\s+(\d+)", node_proc.stdout)
+
+    return {
+        "backend_pytest": {
+            "exit_code": pytest_proc.returncode,
+            "passed": int(passed_match.group(1)) if passed_match else 0,
+            "failed": int(failed_match.group(1)) if failed_match else 0,
+            "skipped": int(skipped_match.group(1)) if skipped_match else 0,
+            "duration_seconds": backend_duration_s,
+        },
+        "backend_line_coverage": {
+            "method": "python_stdlib_trace",
+            "total_executable_lines": total_exec_lines,
+            "total_executed_lines": total_hit_lines,
+            "overall_coverage_pct": round((total_hit_lines / total_exec_lines) * 100, 1)
+            if total_exec_lines
+            else 0.0,
+            "modules": per_module_cov,
+        },
+        "frontend_node_test": {
+            "exit_code": node_proc.returncode,
+            "total": int(fe_tests.group(1)) if fe_tests else 0,
+            "passed": int(fe_pass.group(1)) if fe_pass else 0,
+            "failed": int(fe_fail.group(1)) if fe_fail else 0,
+            "duration_seconds": frontend_duration_s,
+        },
+    }
+
+
+def collect_accuracy_metrics(fixtures: Dict[str, Any]) -> Dict[str, Any]:
+    from app.services.dataset_ingestor import DatasetIngestor
+    from app.services.date_normalizer import date_sort_key, normalize_date_string
+    from app.services.embeddings import model_store
+    from app.services.pipeline import MasterPipeline
+    from app.services.temporal import TemporalReasoner
+    from app.services.wiki_retriever import WikiRetriever
+
+    # 1. Date Normalization
+    dn_cases = fixtures["date_normalization_cases"]
+    dn_exact = 0
+    parseable_total = 0
+    parseable_exact = 0
+    relative_total = 0
+    relative_resolved = 0
+
+    for case in dn_cases:
+        iso, year = normalize_date_string(case["input"])
+        matched = iso == case["expected_iso"] and year == case["expected_year"]
+        if matched:
+            dn_exact += 1
+        if case["category"] not in ("relative_unresolved", "empty_or_unknown"):
+            parseable_total += 1
+            if matched:
+                parseable_exact += 1
+        if case["category"] == "relative_unresolved":
+            relative_total += 1
+            if iso != "Unknown":
+                relative_resolved += 1
+
+    sort_sample = ["1945-09-02", "-0044-03-15", "0476-09-04", "-0490-01-01", "1776-07-04"]
+    sorted_sample = sorted(sort_sample, key=date_sort_key)
+    sort_correct = sorted_sample == [
+        "-0490-01-01",
+        "-0044-03-15",
+        "0476-09-04",
+        "1776-07-04",
+        "1945-09-02",
+    ]
+
+    # 2. TemporalReasoner
+    reasoner = TemporalReasoner()
+    tr_cases = fixtures["temporal_reasoner_cases"]
+    tr_matched = 0
+    for case in tr_cases:
+        res = reasoner.resolve_date(case["input"])
+        if case["expected_type"] is None:
+            if res is None:
+                tr_matched += 1
+        elif res and res.get("type") == case["expected_type"] and res.get("start") == case["expected_start"]:
+            tr_matched += 1
+
+    # 3. WikiRetriever 5-Stage Pipeline
+    retriever = WikiRetriever()
+    noise_cases = fixtures["wiki_retriever_noise_lines"]
+    noise_inputs = [c["line"] for c in noise_cases]
+    cleaned = retriever._stage_clean("\n".join(noise_inputs))
+    kept_set = set(cleaned)
+
+    tp = sum(1 for c in noise_cases if c["should_keep"] and c["line"] in kept_set)
+    tn = sum(1 for c in noise_cases if not c["should_keep"] and c["line"] not in kept_set)
+    fp = sum(1 for c in noise_cases if not c["should_keep"] and c["line"] in kept_set)
+    fn = sum(1 for c in noise_cases if c["should_keep"] and c["line"] not in kept_set)
+
+    passage_results = []
+    total_expected_years = 0
+    total_predicted_years = 0
+    total_year_hits = 0
+    chronological_ok = 0
+    total_causal_links = 0
+
+    for p in fixtures["wiki_retriever_passages"]:
+        paragraphs = retriever._stage_clean(p["extract"])
+        candidates = retriever._stage_extract(paragraphs)
+        scored = retriever._stage_score(candidates, p["query"], p["topic"])
+        validated = retriever._stage_validate(scored)
+        enriched = retriever._stage_enrich(validated, paragraphs)
+
+        pred_years = {e["year_int"] for e in validated}
+        exp_years = set(p["expected_years"])
+        hits = len(pred_years & exp_years)
+
+        total_expected_years += len(exp_years)
+        total_predicted_years += len(pred_years)
+        total_year_hits += hits
+
+        dates = [e["date"] for e in enriched]
+        if dates == sorted(dates, key=date_sort_key):
+            chronological_ok += 1
+
+        causal_links = sum(1 for e in enriched if e.get("related_to"))
+        total_causal_links += causal_links
+
+        passage_results.append(
+            {
+                "query": p["query"],
+                "candidates_extracted": len(candidates),
+                "validated_events": len(validated),
+                "enriched_events": len(enriched),
+                "year_hits": hits,
+                "expected_years": len(exp_years),
+                "causal_links_detected": causal_links,
+            }
+        )
+
+    precision = (total_year_hits / total_predicted_years) if total_predicted_years else 0.0
+    recall = (total_year_hits / total_expected_years) if total_expected_years else 0.0
+    f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
+
+    # 4. DatasetIngestor
+    ingestor = DatasetIngestor()
+    csv_payload = (
+        "date,title,description,people,locations\n"
+        "44 BCE,Assassination of Caesar,Julius Caesar assassinated in Rome,Julius Caesar;Brutus,Rome\n"
+        "44 BCE,Assassination of Caesar,Duplicate row,Julius Caesar;Brutus,Rome\n"
+        "1776-07-04,Declaration of Independence,Continental Congress declared independence,Thomas Jefferson,Philadelphia\n"
+        "1945-09-02,End of WWII,Japan formally surrendered,Douglas MacArthur,Tokyo Bay\n"
+    ).encode("utf-8")
+    events_data, facets = ingestor.ingest(csv_payload, "history.csv")
+    filtered, total_filtered = ingestor.filter_and_paginate(events_data, start_year=1700, end_year=1950)
+
+    # 1,000-row ingestion throughput
+    bulk_rows = [
+        f"{1000 + i}-01-01,Event {i},Historical event number {i},Actor {i % 20},City {i % 10}"
+        for i in range(1000)
+    ]
+    bulk_csv = ("date,title,description,people,locations\n" + "\n".join(bulk_rows)).encode("utf-8")
+    t_bulk = time.perf_counter()
+    bulk_events, _ = ingestor.ingest(bulk_csv, "bulk_1000.csv")
+    bulk_elapsed = max(time.perf_counter() - t_bulk, 1e-6)
+
+    # 5. Legacy MasterPipeline
+    pipeline = MasterPipeline()
+    legacy_events = pipeline.process_document(fixtures["legacy_pipeline_text"])
+    sample_emb = model_store.get_embedding(["test"])
+
+    return {
+        "date_normalizer": {
+            "total_cases": len(dn_cases),
+            "exact_matches": dn_exact,
+            "overall_accuracy_pct": round((dn_exact / len(dn_cases)) * 100, 1),
+            "parseable_cases": parseable_total,
+            "parseable_accuracy_pct": round((parseable_exact / parseable_total) * 100, 1),
+            "relative_date_cases": relative_total,
+            "relative_date_resolution_pct": round((relative_resolved / relative_total) * 100, 1)
+            if relative_total
+            else 0.0,
+            "bce_ce_chronological_sort_correct": sort_correct,
+        },
+        "temporal_reasoner": {
+            "total_cases": len(tr_cases),
+            "exact_matches": tr_matched,
+            "accuracy_pct": round((tr_matched / len(tr_cases)) * 100, 1),
+            "semantic_anchor_model_loaded": reasoner.encoder is not None,
+        },
+        "wiki_retriever": {
+            "noise_rejection": {
+                "total_lines": len(noise_cases),
+                "true_positives": tp,
+                "true_negatives": tn,
+                "false_positives": fp,
+                "false_negatives": fn,
+                "noise_rejection_rate_pct": round((tn / (tn + fp)) * 100, 1) if (tn + fp) else 0.0,
+                "clean_accuracy_pct": round(((tp + tn) / len(noise_cases)) * 100, 1),
+            },
+            "extraction_benchmark": {
+                "passages_tested": len(passage_results),
+                "year_precision": round(precision, 4),
+                "year_recall": round(recall, 4),
+                "year_f1": round(f1, 4),
+                "chronological_order_accuracy_pct": round(
+                    (chronological_ok / len(passage_results)) * 100, 1
+                ),
+                "total_causal_links_detected": total_causal_links,
+                "passages": passage_results,
+            },
+        },
+        "dataset_ingestor": {
+            "deduplication_input_rows": 4,
+            "deduplication_output_events": len(events_data),
+            "facets_min_year": facets.min_year,
+            "facets_max_year": facets.max_year,
+            "filtered_1700_1950_count": total_filtered,
+            "bulk_1000_rows_ingested": len(bulk_events),
+            "bulk_1000_rows_seconds": round(bulk_elapsed, 4),
+            "throughput_rows_per_second": round(len(bulk_events) / bulk_elapsed, 1),
+        },
+        "legacy_pipeline": {
+            "ml_t5_active": pipeline.extractor.model is not None,
+            "sbert_active": model_store.is_available,
+            "fallback_mode": "regex_plus_zero_vector" if pipeline.extractor.model is None else "ml_active",
+            "events_extracted": len(legacy_events),
+            "embedding_dimension": int(sample_emb.shape[1]),
+            "embedding_is_zero_vector": bool((sample_emb == 0).all()),
+        },
+    }
+
+
+def collect_performance_metrics() -> Dict[str, Any]:
+    from fastapi.testclient import TestClient
+
+    from app.core.middleware import RateLimitMiddleware
+    from app.main import app, shared_cache, wiki_retriever
+    from app.services.cache import InMemoryTTLCache
+
+    # 1. Cache benchmark
+    async def _cache_bench():
+        c = InMemoryTTLCache(default_ttl=60, max_entries=50)
+        for i in range(50):
+            await c.set(f"k{i}", {"v": i})
+        hits = 0
+        misses = 0
+        for i in range(50):
+            if await c.get(f"k{i}") is not None:
+                hits += 1
+        for i in range(50, 75):
+            if await c.get(f"k{i}") is None:
+                misses += 1
+        # Eviction check
+        await c.set("k_overflow", {"v": 999})
+        evicted_ok = await c.get("k0") is None and await c.get("k_overflow") is not None
+        return hits, misses, evicted_ok
+
+    cache_hits, cache_misses, cache_eviction_ok = asyncio.run(_cache_bench())
+
+    # 2. API endpoint latencies via TestClient (mocking external Wikipedia call)
+    mock_wiki_payload = {
+        "topic": "World War II",
+        "summary": "Global conflict from 1939 to 1945.",
+        "thumbnail": None,
+        "images": [],
+        "events": [
+            {
+                "date": "1939-09-01",
+                "title": "Invasion of Poland",
+                "description": "Germany invaded Poland in 1939.",
+                "people": ["Germany"],
+                "location": "Poland",
+                "relevance_score": 0.91,
+                "related_to": None,
+            }
+        ],
+    }
+
+    latencies_ms: Dict[str, Dict[str, float]] = {}
+
+    # Clear rate limiter hits before benchmarking
+    for mw in app.user_middleware:
+        pass
+    asyncio.run(shared_cache.set("bench:warmup", {"ok": True}))
+
+    with TestClient(app) as client:
+        def _measure(name: str, fn, iterations: int = 10):
+            samples = []
+            for _ in range(iterations):
+                t0 = time.perf_counter()
+                resp = fn()
+                samples.append((time.perf_counter() - t0) * 1000.0)
+                if resp.status_code >= 500:
+                    raise RuntimeError(f"{name} returned {resp.status_code}: {resp.text}")
+            samples.sort()
+            p95_idx = min(len(samples) - 1, int(len(samples) * 0.95))
+            latencies_ms[name] = {
+                "iterations": iterations,
+                "mean_ms": round(statistics.mean(samples), 2),
+                "p50_ms": round(statistics.median(samples), 2),
+                "p95_ms": round(samples[p95_idx], 2),
+            }
+
+        _measure("GET /health", lambda: client.get("/health"))
+        _measure("GET /ready", lambda: client.get("/ready"))
+
+        with patch.object(wiki_retriever, "fetch_historical_data", new=AsyncMock(return_value=mock_wiki_payload)):
+            _measure("POST /api/v1/query (mocked Wiki)", lambda: client.post("/api/v1/query", json={"query": "World War II"}))
+
+        csv_bytes = b"date,title,description\n1776-07-04,Independence,US Independence\n"
+        ds_resp = client.post("/api/v1/dataset", files={"file": ("sample.csv", csv_bytes, "text/csv")})
+        ds_id = ds_resp.json()["dataset_id"]
+
+        _measure(
+            "POST /api/v1/dataset",
+            lambda: client.post("/api/v1/dataset", files={"file": ("sample.csv", csv_bytes, "text/csv")}),
+        )
+        _measure("GET /api/v1/timelines/{id}", lambda: client.get(f"/api/v1/timelines/{ds_id}"))
+        _measure(
+            "POST /api/v1/extract (legacy)",
+            lambda: client.post("/api/v1/extract", json={"text": "In 1945 World War II ended."}),
+        )
+
+    # 3. Rate limiter verification on an isolated mini FastAPI app
+    from fastapi import FastAPI
+
+    rl_app = FastAPI()
+    rl_app.add_middleware(RateLimitMiddleware, max_requests=5, window_seconds=60)
+
+    @rl_app.get("/ping")
+    async def _ping():
+        return {"ok": True}
+
+    @rl_app.get("/health")
+    async def _rl_health():
+        return {"status": "ok"}
+
+    allowed_before_429 = 0
+    got_429 = False
+    retry_after_present = False
+    health_exempt = False
+    with TestClient(rl_app) as rl_client:
+        for _ in range(6):
+            r = rl_client.get("/ping")
+            if r.status_code == 200:
+                allowed_before_429 += 1
+            elif r.status_code == 429:
+                got_429 = True
+                retry_after_present = "Retry-After" in r.headers
+        health_exempt = rl_client.get("/health").status_code == 200
+
+    return {
+        "cache": {
+            "hits_out_of_50": cache_hits,
+            "misses_out_of_25": cache_misses,
+            "eviction_verified": cache_eviction_ok,
+        },
+        "rate_limiter": {
+            "configured_limit": 5,
+            "allowed_before_429": allowed_before_429,
+            "returned_429_on_excess": got_429,
+            "retry_after_header_present": retry_after_present,
+            "health_endpoint_exempt": health_exempt,
+        },
+        "endpoint_latencies_ms": latencies_ms,
+    }
+
+
+def collect_frontend_metrics() -> Dict[str, Any]:
+    dist_dir = FRONTEND_DIR / "dist"
+    if not dist_dir.exists():
+        subprocess.run(["npm", "--prefix", str(FRONTEND_DIR), "run", "build"], cwd=ROOT_DIR, check=True)
+
+    assets: Dict[str, Any] = {}
+    total_raw = 0
+    total_gzip = 0
+    for f in sorted(dist_dir.rglob("*")):
+        if f.is_file():
+            data = f.read_bytes()
+            gz_size = len(gzip.compress(data))
+            rel = f.relative_to(dist_dir).as_posix()
+            assets[rel] = {"raw_bytes": len(data), "gzip_bytes": gz_size}
+            total_raw += len(data)
+            total_gzip += gz_size
+
+    return {
+        "dist_exists": dist_dir.exists(),
+        "total_raw_bytes": total_raw,
+        "total_gzip_bytes": total_gzip,
+        "assets": assets,
+    }
+
+
+def main() -> None:
+    fixtures = json.loads(FIXTURES_PATH.read_text(encoding="utf-8"))
+
+    snapshot = {
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "git": collect_git_metrics(),
+        "codebase": collect_codebase_metrics(),
+        "tests_and_coverage": collect_test_and_coverage_metrics(),
+        "accuracy_and_pipelines": collect_accuracy_metrics(fixtures),
+        "performance_and_scalability": collect_performance_metrics(),
+        "frontend_build": collect_frontend_metrics(),
+    }
+
+    SNAPSHOT_PATH.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
+    print(f"Wrote honest metrics snapshot to {SNAPSHOT_PATH}")
+
+
+if __name__ == "__main__":
+    main()

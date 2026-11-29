@@ -1,0 +1,345 @@
+{
+  "generated_at_utc": "2026-11-29T16:59:50.565263+00:00",
+  "git": {
+    "total_commits": 11,
+    "first_commit_date": "2026-04-11T12:03:50+05:30",
+    "latest_commit_date": "2026-11-28T17:38:13+05:30",
+    "latest_commit_subject": "Add scalable async backend, shared cache, rate limiting, and dataset ingestion API",
+    "commits": [
+      {
+        "sha": "e1fe8e2",
+        "date": "2026-11-28T17:38:13+05:30",
+        "subject": "Add scalable async backend, shared cache, rate limiting, and dataset ingestion API"
+      },
+      {
+        "sha": "b520909",
+        "date": "2026-11-28T17:22:00+05:30",
+        "subject": "Refactor project structure, optimize WikiRetriever, wire dark mode & env config, and add full test suites"
+      },
+      {
+        "sha": "c04aa24",
+        "date": "2026-08-20T14:14:09+05:30",
+        "subject": "Create README.md"
+      },
+      {
+        "sha": "451d5df",
+        "date": "2026-05-04T21:06:16+05:30",
+        "subject": "Add ChronoMind Project Report"
+      },
+      {
+        "sha": "1adf61f",
+        "date": "2026-04-11T12:34:02+05:30",
+        "subject": "Specify Python 3.11 for Render to fix Pydantic wheel build"
+      },
+      {
+        "sha": "3332e6b",
+        "date": "2026-04-11T12:31:57+05:30",
+        "subject": "Update frontend timeout for Render startup delay"
+      },
+      {
+        "sha": "99d110b",
+        "date": "2026-04-11T12:26:28+05:30",
+        "subject": "Update API URL to production Render backend"
+      },
+      {
+        "sha": "87e57eb",
+        "date": "2026-04-11T12:24:11+05:30",
+        "subject": "Fix PyTorch installation for Render by using CPU only version"
+      },
+      {
+        "sha": "516394f",
+        "date": "2026-04-11T12:17:30+05:30",
+        "subject": "Fix npm ci peer dependencies"
+      },
+      {
+        "sha": "7312228",
+        "date": "2026-04-11T12:06:37+05:30",
+        "subject": "Setup GitHub Pages deployment"
+      },
+      {
+        "sha": "cb72792",
+        "date": "2026-04-11T12:03:50+05:30",
+        "subject": "Initial commit of Chronomind App"
+      }
+    ]
+  },
+  "codebase": {
+    "groups": {
+      "backend_app": {
+        "files": 16,
+        "total_lines": 1827,
+        "non_empty_lines": 1527
+      },
+      "backend_tests": {
+        "files": 4,
+        "total_lines": 697,
+        "non_empty_lines": 572
+      },
+      "frontend_src": {
+        "files": 8,
+        "total_lines": 580,
+        "non_empty_lines": 518
+      },
+      "frontend_tests": {
+        "files": 1,
+        "total_lines": 76,
+        "non_empty_lines": 68
+      },
+      "docs": {
+        "files": 2,
+        "total_lines": 312,
+        "non_empty_lines": 233
+      }
+    },
+    "total_tracked_source_and_doc_files": 31,
+    "total_tracked_lines": 3492,
+    "runtime_packages": {
+      "fastapi": true,
+      "httpx": true,
+      "pydantic": true,
+      "dateutil": true,
+      "transformers": false,
+      "torch": false,
+      "sentence_transformers": false,
+      "faiss": false,
+      "neo4j": false,
+      "spacy": false,
+      "redis": false
+    }
+  },
+  "tests_and_coverage": {
+    "backend_pytest": {
+      "exit_code": 0,
+      "passed": 29,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 1.854
+    },
+    "backend_line_coverage": {
+      "method": "python_stdlib_trace",
+      "total_executable_lines": 1372,
+      "total_executed_lines": 946,
+      "overall_coverage_pct": 69.0,
+      "modules": {
+        "app/core/config.py": {
+          "executable_lines": 20,
+          "executed_lines": 20,
+          "coverage_pct": 100.0
+        },
+        "app/core/middleware.py": {
+          "executable_lines": 47,
+          "executed_lines": 17,
+          "coverage_pct": 36.2
+        },
+        "app/main.py": {
+          "executable_lines": 172,
+          "executed_lines": 63,
+          "coverage_pct": 36.6
+        },
+        "app/schemas.py": {
+          "executable_lines": 56,
+          "executed_lines": 56,
+          "coverage_pct": 100.0
+        },
+        "app/services/cache.py": {
+          "executable_lines": 80,
+          "executed_lines": 61,
+          "coverage_pct": 76.2
+        },
+        "app/services/confidence.py": {
+          "executable_lines": 41,
+          "executed_lines": 35,
+          "coverage_pct": 85.4
+        },
+        "app/services/dataset_ingestor.py": {
+          "executable_lines": 211,
+          "executed_lines": 152,
+          "coverage_pct": 72.0
+        },
+        "app/services/date_normalizer.py": {
+          "executable_lines": 93,
+          "executed_lines": 88,
+          "coverage_pct": 94.6
+        },
+        "app/services/embeddings.py": {
+          "executable_lines": 36,
+          "executed_lines": 25,
+          "coverage_pct": 69.4
+        },
+        "app/services/extractor.py": {
+          "executable_lines": 113,
+          "executed_lines": 71,
+          "coverage_pct": 62.8
+        },
+        "app/services/pipeline.py": {
+          "executable_lines": 75,
+          "executed_lines": 63,
+          "coverage_pct": 84.0
+        },
+        "app/services/temporal.py": {
+          "executable_lines": 72,
+          "executed_lines": 51,
+          "coverage_pct": 70.8
+        },
+        "app/services/wiki_retriever.py": {
+          "executable_lines": 356,
+          "executed_lines": 244,
+          "coverage_pct": 68.5
+        }
+      }
+    },
+    "frontend_node_test": {
+      "exit_code": 0,
+      "total": 4,
+      "passed": 4,
+      "failed": 0,
+      "duration_seconds": 0.123
+    }
+  },
+  "accuracy_and_pipelines": {
+    "date_normalizer": {
+      "total_cases": 24,
+      "exact_matches": 22,
+      "overall_accuracy_pct": 91.7,
+      "parseable_cases": 20,
+      "parseable_accuracy_pct": 90.0,
+      "relative_date_cases": 2,
+      "relative_date_resolution_pct": 0.0,
+      "bce_ce_chronological_sort_correct": true
+    },
+    "temporal_reasoner": {
+      "total_cases": 6,
+      "exact_matches": 6,
+      "accuracy_pct": 100.0,
+      "semantic_anchor_model_loaded": false
+    },
+    "wiki_retriever": {
+      "noise_rejection": {
+        "total_lines": 10,
+        "true_positives": 4,
+        "true_negatives": 6,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "noise_rejection_rate_pct": 100.0,
+        "clean_accuracy_pct": 100.0
+      },
+      "extraction_benchmark": {
+        "passages_tested": 2,
+        "year_precision": 1.0,
+        "year_recall": 0.8333,
+        "year_f1": 0.9091,
+        "chronological_order_accuracy_pct": 100.0,
+        "total_causal_links_detected": 2,
+        "passages": [
+          {
+            "query": "French Revolution",
+            "candidates_extracted": 5,
+            "validated_events": 3,
+            "enriched_events": 3,
+            "year_hits": 2,
+            "expected_years": 3,
+            "causal_links_detected": 0
+          },
+          {
+            "query": "Julius Caesar",
+            "candidates_extracted": 3,
+            "validated_events": 3,
+            "enriched_events": 3,
+            "year_hits": 3,
+            "expected_years": 3,
+            "causal_links_detected": 2
+          }
+        ]
+      }
+    },
+    "dataset_ingestor": {
+      "deduplication_input_rows": 4,
+      "deduplication_output_events": 3,
+      "facets_min_year": -44,
+      "facets_max_year": 1945,
+      "filtered_1700_1950_count": 2,
+      "bulk_1000_rows_ingested": 1000,
+      "bulk_1000_rows_seconds": 0.0113,
+      "throughput_rows_per_second": 88567.7
+    },
+    "legacy_pipeline": {
+      "ml_t5_active": false,
+      "sbert_active": false,
+      "fallback_mode": "regex_plus_zero_vector",
+      "events_extracted": 3,
+      "embedding_dimension": 384,
+      "embedding_is_zero_vector": true
+    }
+  },
+  "performance_and_scalability": {
+    "cache": {
+      "hits_out_of_50": 50,
+      "misses_out_of_25": 25,
+      "eviction_verified": true
+    },
+    "rate_limiter": {
+      "configured_limit": 5,
+      "allowed_before_429": 5,
+      "returned_429_on_excess": true,
+      "retry_after_header_present": true,
+      "health_endpoint_exempt": true
+    },
+    "endpoint_latencies_ms": {
+      "GET /health": {
+        "iterations": 10,
+        "mean_ms": 1.89,
+        "p50_ms": 1.71,
+        "p95_ms": 3.01
+      },
+      "GET /ready": {
+        "iterations": 10,
+        "mean_ms": 1.73,
+        "p50_ms": 1.58,
+        "p95_ms": 2.71
+      },
+      "POST /api/v1/query (mocked Wiki)": {
+        "iterations": 10,
+        "mean_ms": 1.95,
+        "p50_ms": 1.84,
+        "p95_ms": 2.81
+      },
+      "POST /api/v1/dataset": {
+        "iterations": 10,
+        "mean_ms": 2.55,
+        "p50_ms": 2.21,
+        "p95_ms": 4.18
+      },
+      "GET /api/v1/timelines/{id}": {
+        "iterations": 10,
+        "mean_ms": 1.89,
+        "p50_ms": 1.71,
+        "p95_ms": 2.83
+      },
+      "POST /api/v1/extract (legacy)": {
+        "iterations": 10,
+        "mean_ms": 2.33,
+        "p50_ms": 2.08,
+        "p95_ms": 3.14
+      }
+    }
+  },
+  "frontend_build": {
+    "dist_exists": true,
+    "total_raw_bytes": 325150,
+    "total_gzip_bytes": 105688,
+    "assets": {
+      "assets/index-70s_Z1t0.js": {
+        "raw_bytes": 306109,
+        "gzip_bytes": 100873
+      },
+      "assets/index-B9u_1JJC.css": {
+        "raw_bytes": 18272,
+        "gzip_bytes": 4340
+      },
+      "index.html": {
+        "raw_bytes": 769,
+        "gzip_bytes": 475
+      }
+    }
+  }
+}

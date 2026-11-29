@@ -1,0 +1,65 @@
+{
+  "date_normalization_cases": [
+    {"input": "1776-07-04", "expected_iso": "1776-07-04", "expected_year": 1776, "category": "iso"},
+    {"input": "-0044-03-15", "expected_iso": "-0044-03-15", "expected_year": -44, "category": "iso_bce"},
+    {"input": "1945", "expected_iso": "1945-01-01", "expected_year": 1945, "category": "iso_year"},
+    {"input": "July 4, 1776", "expected_iso": "1776-07-04", "expected_year": 1776, "category": "natural"},
+    {"input": "18 June 1815", "expected_iso": "1815-06-18", "expected_year": 1815, "category": "natural"},
+    {"input": "14 October 1066", "expected_iso": "1066-10-14", "expected_year": 1066, "category": "natural"},
+    {"input": "490 BCE", "expected_iso": "-0490-01-01", "expected_year": -490, "category": "bce"},
+    {"input": "44 BC", "expected_iso": "-0044-01-01", "expected_year": -44, "category": "bce"},
+    {"input": "March 15, 44 BCE", "expected_iso": "-0044-03-15", "expected_year": -44, "category": "bce_full"},
+    {"input": "1453 CE", "expected_iso": "1453-01-01", "expected_year": 1453, "category": "ce"},
+    {"input": "476 AD", "expected_iso": "0476-01-01", "expected_year": 476, "category": "ce"},
+    {"input": "early 19th century", "expected_iso": "1800-01-01", "expected_year": 1800, "category": "century"},
+    {"input": "mid-18th century", "expected_iso": "1734-01-01", "expected_year": 1734, "category": "century"},
+    {"input": "late 20th century", "expected_iso": "1967-01-01", "expected_year": 1967, "category": "century"},
+    {"input": "5th century", "expected_iso": "0400-01-01", "expected_year": 400, "category": "century"},
+    {"input": "Mughal era", "expected_iso": "1526-04-20", "expected_year": 1526, "category": "epoch"},
+    {"input": "Roman Empire", "expected_iso": "0027-01-01", "expected_year": 27, "category": "epoch"},
+    {"input": "French Revolution", "expected_iso": "1789-05-05", "expected_year": 1789, "category": "epoch"},
+    {"input": "Cold War", "expected_iso": "1947-03-12", "expected_year": 1947, "category": "epoch"},
+    {"input": "Renaissance", "expected_iso": "1300-01-01", "expected_year": 1300, "category": "epoch"},
+    {"input": "three years later", "expected_iso": "Unknown", "expected_year": null, "category": "relative_unresolved"},
+    {"input": "the following spring", "expected_iso": "Unknown", "expected_year": null, "category": "relative_unresolved"},
+    {"input": "Unknown", "expected_iso": "Unknown", "expected_year": null, "category": "empty_or_unknown"},
+    {"input": "", "expected_iso": "Unknown", "expected_year": null, "category": "empty_or_unknown"}
+  ],
+  "temporal_reasoner_cases": [
+    {"input": "early 19th century", "expected_type": "isolated_bound", "expected_start": "1800-01-01", "expected_end": "1833-12-31"},
+    {"input": "mid-18th century", "expected_type": "isolated_bound", "expected_start": "1734-01-01", "expected_end": "1766-12-31"},
+    {"input": "late 20th century", "expected_type": "isolated_bound", "expected_start": "1967-01-01", "expected_end": "1999-12-31"},
+    {"input": "during Mughal rule", "expected_type": "epoch_span", "expected_start": "1526-04-20", "expected_end": "1857-09-21"},
+    {"input": "in the Victorian era", "expected_type": "epoch_span", "expected_start": "1837-06-20", "expected_end": "1901-01-22"},
+    {"input": "after the revolution", "expected_type": null, "expected_start": null, "expected_end": null}
+  ],
+  "wiki_retriever_noise_lines": [
+    {"line": "== Further reading ==", "should_keep": false},
+    {"line": "See also: List of treaties", "should_keep": false},
+    {"line": "This topic has been widely debated by historians.", "should_keep": false},
+    {"line": "Short line.", "should_keep": false},
+    {"line": "^ Jump up to: Smith 2020.", "should_keep": false},
+    {"line": "Historiography is a subfield of historical methodology.", "should_keep": false},
+    {"line": "On July 4, 1776, the Continental Congress declared independence in Philadelphia.", "should_keep": true},
+    {"line": "In 1789, Parisians stormed the Bastille and sparked the French Revolution.", "should_keep": true},
+    {"line": "Napoleon Bonaparte was defeated at the Battle of Waterloo on June 18, 1815.", "should_keep": true},
+    {"line": "In 44 BCE, Julius Caesar was assassinated in Rome by Roman senators.", "should_keep": true}
+  ],
+  "wiki_retriever_passages": [
+    {
+      "query": "French Revolution",
+      "topic": "French Revolution",
+      "extract": "Further reading on the French Revolution.\n\nIn 1789, King Louis XVI convened the Estates-General at Versailles in response to a severe fiscal crisis. On July 14, 1789, Parisians stormed and captured the Bastille in Paris, which sparked the French Revolution.\n\nOn August 26, 1789, the National Constituent Assembly adopted the Declaration of the Rights of Man and of the Citizen.\n\nIn 1793, the National Convention executed King Louis XVI in Paris following his conviction for treason.\n\nIn 1799, Napoleon Bonaparte overthrew the French Directory in Paris and established the French Consulate, which ended the French Revolution.\n\nIn 1799, Napoleon Bonaparte overthrew the French Directory in Paris and established the French Consulate, which ended the French Revolution.",
+      "expected_years": [1789, 1793, 1799],
+      "min_expected_events": 3
+    },
+    {
+      "query": "Julius Caesar",
+      "topic": "Julius Caesar",
+      "extract": "See also: Roman Republic.\n\nIn 49 BCE, Julius Caesar crossed the Rubicon in northern Italy and triggered a civil war against Pompey.\n\nIn 48 BCE, Julius Caesar defeated Pompey at the Battle of Pharsalus in Greece.\n\nOn March 15, 44 BCE, Julius Caesar was assassinated in Rome by a group of senators led by Brutus and Cassius.",
+      "expected_years": [-49, -48, -44],
+      "min_expected_events": 3
+    }
+  ],
+  "legacy_pipeline_text": "In 1776, the Continental Congress declared independence in Philadelphia. In 1789, Parisians stormed the Bastille in Paris. In 1945, World War II ended."
+}

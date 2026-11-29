@@ -71,6 +71,10 @@ def test_health_and_readiness_endpoints_and_request_id():
     assert ready.status_code == 200
     assert ready.json() == {"status": "ready", "cache": "ok"}
 
+    with patch.object(shared_cache, "ping", new=AsyncMock(return_value=False)):
+        not_ready = client.get("/ready")
+    assert not_ready.status_code == 503
+
     custom_id = client.get("/health", headers={"X-Request-ID": "trace-abc-123"})
     assert custom_id.headers["X-Request-ID"] == "trace-abc-123"
 
@@ -210,6 +214,24 @@ def test_dataset_upload_and_filtered_pagination():
     assert range_filter.status_code == 200
     assert range_filter.json()["total_count"] == 1
     assert range_filter.json()["events"][0]["title"] == "Storming of the Bastille"
+
+    # Filter by keyword q and location
+    q_filter = client.get(f"/api/v1/timelines/{dataset_id}?q=Bastille")
+    assert q_filter.status_code == 200
+    assert q_filter.json()["total_count"] == 1
+
+    loc_filter = client.get(f"/api/v1/timelines/{dataset_id}?location=Rome")
+    assert loc_filter.status_code == 200
+    assert loc_filter.json()["total_count"] == 1
+    assert loc_filter.json()["events"][0]["title"] == "Assassination of Caesar"
+
+    no_match = client.get(f"/api/v1/timelines/{dataset_id}?q=NonexistentEvent")
+    assert no_match.status_code == 200
+    assert no_match.json()["total_count"] == 0
+    assert no_match.json()["events"] == []
+
+    # Invalid page_size returns 422
+    assert client.get(f"/api/v1/timelines/{dataset_id}?page_size=500").status_code == 422
 
     # Missing dataset
     assert client.get("/api/v1/timelines/does-not-exist").status_code == 404
