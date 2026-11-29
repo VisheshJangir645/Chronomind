@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { formatYearLabel, parseDateKey } from "../src/components/chronomind-workspace";
+import {
+  buildRelationshipGraph,
+  formatYearLabel,
+  parseDateKey,
+} from "../src/components/chronomind-workspace";
 import { uploadDatasetFile } from "../src/lib/chronomind.browser";
 import {
   ChronoMindApiError,
@@ -266,5 +270,81 @@ describe("ChronoMind dev timeline persistence", () => {
     const proj1Only = await listSavedTimelines("proj-1");
     expect(proj1Only.every((item) => item.projectId === "proj-1")).toBe(true);
     expect(proj1Only.some((item) => item.id === saved.id)).toBe(true);
+  });
+});
+
+describe("ChronoMind relationship graph builder", () => {
+  const baseEvent = {
+    raw_date_string: "",
+    causes: [],
+    leads_to: [],
+    sources: ["Wikipedia"],
+    conflict_flag: false,
+    key_facts: [],
+  };
+
+  test("handles empty, single-node, causal, entity, and 8-node cap scenarios", () => {
+    expect(buildRelationshipGraph([])).toEqual({ nodes: [], edges: [] });
+
+    const single = buildRelationshipGraph([
+      {
+        ...baseEvent,
+        id: "1",
+        title: "Rome Founded",
+        description: "Mythical founding",
+        date_normalized: "-0753-04-21",
+        people: ["Romulus"],
+        locations: ["Rome"],
+      },
+    ]);
+    expect(single.nodes).toHaveLength(1);
+    expect(single.nodes[0].x).toBe(50);
+    expect(single.nodes[0].yearLabel).toBe("753 BCE");
+    expect(single.edges).toEqual([]);
+
+    const multi = buildRelationshipGraph([
+      {
+        ...baseEvent,
+        id: "e1",
+        title: "Estates-General",
+        description: "Convened in Versailles.",
+        date_normalized: "1789-05-05",
+        people: ["Louis XVI"],
+        locations: ["Versailles"],
+      },
+      {
+        ...baseEvent,
+        id: "e2",
+        title: "Storming of the Bastille",
+        description: "Parisians stormed the Bastille.",
+        date_normalized: "1789-07-14",
+        people: ["Parisians"],
+        locations: ["Paris"],
+        related_to: "Estates-General",
+      },
+      {
+        ...baseEvent,
+        id: "e3",
+        title: "Flight to Varennes",
+        description: "Royal family attempted to flee.",
+        date_normalized: "1791-06-20",
+        people: ["Louis XVI"],
+        locations: ["Varennes"],
+      },
+    ]);
+    expect(multi.nodes).toHaveLength(3);
+    expect(multi.edges.some((e) => e.fromId === "e1" && e.toId === "e2" && e.kind === "causal")).toBe(true);
+    expect(multi.edges.some((e) => e.fromId === "e1" && e.toId === "e3" && e.kind === "entity")).toBe(true);
+
+    const tenEvents = Array.from({ length: 10 }, (_, idx) => ({
+      ...baseEvent,
+      id: `n-${idx}`,
+      title: `Event ${idx}`,
+      description: "Event",
+      date_normalized: `${1900 + idx}-01-01`,
+      people: [],
+      locations: [],
+    }));
+    expect(buildRelationshipGraph(tenEvents).nodes).toHaveLength(8);
   });
 });

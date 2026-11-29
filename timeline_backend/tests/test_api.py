@@ -104,6 +104,34 @@ def test_rate_limiter_returns_429_when_exceeded():
     assert local_client.get("/health").status_code == 200
 
 
+def test_rate_limiter_redis_path_fallback_and_forwarded_ip():
+    from fastapi import FastAPI
+    from unittest.mock import MagicMock
+
+    app_rl = FastAPI()
+    mw = RateLimitMiddleware(app_rl, max_requests=2, window_seconds=60)
+    mock_redis = MagicMock()
+    mock_redis.incr = AsyncMock(side_effect=[1, 2, 3])
+    mock_redis.expire = AsyncMock(return_value=True)
+    mock_redis.ttl = AsyncMock(return_value=42)
+    mw._redis = mock_redis
+
+    # Bypass Starlette middleware stack by testing _check_redis directly + fallback
+    import asyncio
+    assert asyncio.run(mw._check_redis("1.2.3.4")) == 0
+    assert asyncio.run(mw._check_redis("1.2.3.4")) == 0
+    assert asyncio.run(mw._check_redis("1.2.3.4")) == 42
+
+    # Redis error returns None -> falls back to in-memory
+    mock_redis.incr = AsyncMock(side_effect=RuntimeError("Redis down"))
+    assert asyncio.run(mw._check_redis("1.2.3.4")) is None
+
+    # X-Forwarded-For extraction
+    fake_req = MagicMock()
+    fake_req.headers = {"X-Forwarded-For": "203.0.113.5, 10.0.0.1"}
+    assert mw._client_key(fake_req) == "203.0.113.5"
+
+
 # =====================================================================
 # /api/v1/query Endpoint Tests
 # =====================================================================
@@ -141,8 +169,9 @@ def test_query_endpoint_success_full_payload():
         ],
     }
 
-    with patch("app.main.source_aggregator.fetch_aggregated_timeline", new=AsyncMock(return_value=mock_data)):
-        resp = client.post("/api/v1/query", json={"query": "World War I"})
+    with patch("app.main.source_aggregator.fetch_aggregated_timeline", new=AsyncMock(return_value=mock_data)) as mock_agg:
+        resp = client.post("/api/v1/query", json={"query": "World War I", "sources": ["wikipedia", "wikidata"]})
+        mock_agg.assert_awaited_once_with("World War I", sources=["wikipedia", "wikidata"])
 
     assert resp.status_code == 200
     body = resp.json()

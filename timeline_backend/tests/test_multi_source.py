@@ -168,3 +168,64 @@ def test_source_aggregator_corroboration_conflict_and_fault_tolerance():
     # Second call hits cache without failing
     cached = asyncio.run(agg.fetch_aggregated_timeline("  world war i  "))
     assert cached == payload
+
+
+def test_source_aggregator_post_merge_related_to_and_source_subset():
+    class StubProvider(SourceProvider):
+        def __init__(self, name: str, result: SourceResult):
+            self.name = name
+            self._result = result
+
+        async def fetch(self, query: str, client: httpx.AsyncClient) -> SourceResult:
+            return self._result
+
+    wikidata_res = SourceResult(
+        source_name="Wikidata",
+        events=[
+            SourceEvent(
+                title="Treaty of Versailles",
+                description="Peace treaty signed in Paris.",
+                date_normalized="1919-06-28",
+                raw_date_string="1919-06-28",
+                source_name="Wikidata",
+                locations=["Paris"],
+            ),
+            SourceEvent(
+                title="Paris Peace Conference",
+                description="Allied victors met in Paris.",
+                date_normalized="1919-01-18",
+                raw_date_string="1919-01-18",
+                source_name="Wikidata",
+                locations=["Paris"],
+            ),
+        ],
+    )
+    wiki_res = SourceResult(
+        source_name="Wikipedia",
+        topic="Should not be called",
+        events=[
+            SourceEvent(
+                title="Unrelated",
+                description="Should be filtered out.",
+                date_normalized="2000-01-01",
+                raw_date_string="2000-01-01",
+                source_name="Wikipedia",
+            )
+        ],
+    )
+
+    agg = SourceAggregator(cache=InMemoryTTLCache(default_ttl=60, max_entries=10))
+    agg.providers = {
+        "wikipedia": StubProvider("wikipedia", wiki_res),
+        "wikidata": StubProvider("wikidata", wikidata_res),
+        "loc": StubProvider("loc", SourceResult(source_name="Library of Congress")),
+        "openalex": StubProvider("openalex", SourceResult(source_name="OpenAlex")),
+    }
+
+    payload = asyncio.run(agg.fetch_aggregated_timeline("Versailles", sources=["wikidata"]))
+    assert len(payload["events"]) == 2
+    # Sorted chronologically: Jan 1919 before Jun 1919
+    assert payload["events"][0]["title"] == "Paris Peace Conference"
+    assert payload["events"][1]["title"] == "Treaty of Versailles"
+    # Shared location ("Paris") triggers post-merge related_to link
+    assert payload["events"][1]["related_to"] == "Paris Peace Conference"

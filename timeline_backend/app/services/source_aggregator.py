@@ -17,6 +17,7 @@ from app.services.sources.loc_provider import LocProvider
 from app.services.sources.openalex_provider import OpenAlexProvider
 from app.services.sources.wikidata_provider import WikidataProvider
 from app.services.sources.wikipedia_provider import WikipediaProvider
+from app.services.wiki_retriever import CAUSAL_PATTERN
 
 logger = logging.getLogger(__name__)
 
@@ -229,6 +230,22 @@ class SourceAggregator:
                 matched_cluster["date_sources"].append((cand.source_name, cand.date_normalized))
 
         clusters.sort(key=lambda c: date_sort_key(c["date_normalized"]))
+
+        # Unified post-merge causal/entity linking across all providers
+        for i in range(1, len(clusters)):
+            curr = clusters[i]
+            if curr["related_to"]:
+                continue
+            prev = clusters[i - 1]
+            has_causal = bool(CAUSAL_PATTERN.search(curr["description"]))
+            shared_actor = bool(set(curr["people"]) & set(prev["people"]))
+            shared_loc = bool(set(curr["locations"]) & set(prev["locations"]))
+            explicit_cause = bool(
+                any(prev["title"].lower() in c.lower() for c in curr["causes"])
+                or any(curr["title"].lower() in e.lower() for e in prev["leads_to"])
+            )
+            if has_causal or shared_actor or shared_loc or explicit_cause:
+                curr["related_to"] = prev["title"]
 
         chrono_events: List[ChronoEvent] = []
         for idx, c in enumerate(clusters[:18]):

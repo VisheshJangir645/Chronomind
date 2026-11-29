@@ -71,6 +71,22 @@ export default defineConfig(({ command, mode }) => {
       // above would otherwise try to resolve+bundle it and fail.
       rollupOptions: { external: [/^cloudflare:/] },
     },
+    environments: {
+      client: {
+        build: {
+          rolldownOptions: {
+            output: {
+              manualChunks(id) {
+                if (id.includes("node_modules/@tanstack/")) return "tanstack";
+                if (id.includes("node_modules/lucide-react") || id.includes("node_modules/@phosphor-icons/")) {
+                  return "icons";
+                }
+              },
+            },
+          },
+        },
+      },
+    },
     plugins: [
       // Local SVG assets (e.g. the branded generate-button sparkle) import as
       // React components via `?react`. `icon: true` sizes them 1em; fill is

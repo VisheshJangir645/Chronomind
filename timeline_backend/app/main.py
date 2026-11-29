@@ -49,6 +49,7 @@ app.add_middleware(
     RateLimitMiddleware,
     max_requests=settings.rate_limit_requests,
     window_seconds=settings.rate_limit_window_seconds,
+    redis_url=settings.redis_url,
 )
 app.add_middleware(
     CORSMiddleware,

@@ -1,11 +1,108 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@higgsfield/quanta/button";
 import { Tabs } from "@higgsfield/quanta/tabs";
 import { Typography } from "@higgsfield/quanta/typography";
 import type { SavedTimelineRecord } from "@/lib/chronomind-timelines.server";
-import type { ChronoEvent, TimelineFilterParams, TimelineResponse } from "@/lib/chronomind.types";
+import type {
+  ChronoEvent,
+  ColumnMapping,
+  TimelineFilterParams,
+  TimelineResponse,
+} from "@/lib/chronomind.types";
 
 const QUICK_TOPICS = ["World War I", "French Revolution", "Roman Empire"] as const;
+
+export interface GraphNode {
+  id: string;
+  title: string;
+  yearLabel: string;
+  x: number;
+  y: number;
+}
+
+export interface GraphEdge {
+  id: string;
+  fromId: string;
+  toId: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  kind: "causal" | "entity";
+}
+
+export function buildRelationshipGraph(events: ChronoEvent[]): {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+} {
+  const sliced = events.slice(0, 8);
+  if (sliced.length === 0) return { nodes: [], edges: [] };
+
+  const nodes: GraphNode[] = sliced.map((ev, index) => {
+    const x = sliced.length === 1 ? 50 : 12 + (index / (sliced.length - 1)) * 76;
+    const y = index % 2 === 0 ? 32 : 68;
+    return {
+      id: ev.id,
+      title: ev.title,
+      yearLabel: formatYearLabel(ev.date_normalized),
+      x,
+      y,
+    };
+  });
+
+  const nodeById = new Map(nodes.map((n) => [n.id, n]));
+  const edges: GraphEdge[] = [];
+  const seenEdges = new Set<string>();
+
+  const pushEdge = (fromId: string, toId: string, kind: "causal" | "entity") => {
+    if (fromId === toId) return;
+    const key = fromId < toId ? `${fromId}:${toId}` : `${toId}:${fromId}`;
+    if (seenEdges.has(key)) return;
+    const a = nodeById.get(fromId);
+    const b = nodeById.get(toId);
+    if (!a || !b) return;
+    seenEdges.add(key);
+    edges.push({
+      id: key,
+      fromId,
+      toId,
+      x1: a.x,
+      y1: a.y,
+      x2: b.x,
+      y2: b.y,
+      kind,
+    });
+  };
+
+  for (let i = 0; i < sliced.length; i += 1) {
+    const curr = sliced[i];
+    if (curr.related_to) {
+      const target = sliced.find(
+        (candidate) =>
+          candidate.id !== curr.id &&
+          candidate.title.toLowerCase() === curr.related_to?.toLowerCase(),
+      );
+      if (target) pushEdge(target.id, curr.id, "causal");
+    }
+
+    for (let j = i + 1; j < sliced.length; j += 1) {
+      const other = sliced[j];
+      const hasSharedPerson = curr.people.some((p) => other.people.includes(p));
+      const hasSharedLocation = curr.locations.some((loc) => other.locations.includes(loc));
+      const hasExplicitCause =
+        curr.leads_to.some((e) => other.title.toLowerCase().includes(e.toLowerCase())) ||
+        other.causes.some((c) => curr.title.toLowerCase().includes(c.toLowerCase()));
+
+      if (hasExplicitCause) {
+        pushEdge(curr.id, other.id, "causal");
+      } else if (hasSharedPerson || hasSharedLocation) {
+        pushEdge(curr.id, other.id, "entity");
+      }
+    }
+  }
+
+  return { nodes, edges };
+}
 
 export function parseDateKey(dateStr?: string | null): [number, number, number] {
   if (!dateStr) return [Number.MAX_SAFE_INTEGER, 12, 31];
@@ -32,7 +129,7 @@ interface ChronologyWorkspaceProps {
   error?: string | null;
   realGenerationCount: number;
   onRunQuery: (query: string) => void;
-  onUploadDataset: (file: File) => void;
+  onUploadDataset: (file: File, mapping?: ColumnMapping) => void;
   onFilterDataset: (params: TimelineFilterParams) => void;
   onSelectSavedTimeline: (record: SavedTimelineRecord) => void;
   onReconstructEvent: (event: ChronoEvent) => void;
@@ -61,8 +158,14 @@ export function ChronologyWorkspace({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeActor, setActiveActor] = useState<string>("All");
   const [activeSource, setActiveSource] = useState<string>("All");
+  const [activeLocation, setActiveLocation] = useState<string>("");
+  const [startYear, setStartYear] = useState<string>("");
+  const [endYear, setEndYear] = useState<string>("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [showMapping, setShowMapping] = useState(false);
+  const [columnMapping, setColumnMapping] = useState<ColumnMapping>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastDispatchedQueryRef = useRef<string>("");
 
   const sortedEvents = useMemo(() => {
     const raw = timeline?.events ?? [];
@@ -124,7 +227,10 @@ export function ChronologyWorkspace({
       ? formatYearLabel(visibleEvents[visibleEvents.length - 1].date_normalized)
       : "—";
 
-  const mapNodes = useMemo(() => visibleEvents.slice(0, 6), [visibleEvents]);
+  const { nodes: mapNodes, edges: mapEdges } = useMemo(
+    () => buildRelationshipGraph(visibleEvents),
+    [visibleEvents],
+  );
 
   const confidencePercent = useMemo(() => {
     if (!selected) return "—";
@@ -132,79 +238,129 @@ export function ChronologyWorkspace({
     return score != null ? `${Math.round(score * 100)}%` : "—";
   }, [selected]);
 
-  const handleActorTabChange = (actorValue: string) => {
-    setActiveActor(actorValue);
-    if (timeline?.dataset_id) {
-      onFilterDataset({
-        datasetId: timeline.dataset_id,
-        q: searchTerm.trim() || undefined,
-        actor: actorValue === "All" ? undefined : actorValue,
-        page: 1,
-        pageSize: timeline.page_size ?? 25,
-      });
-    }
-  };
-
-  const handleDatasetSearch = (nextSearch: string) => {
-    setSearchTerm(nextSearch);
-    if (timeline?.dataset_id) {
-      onFilterDataset({
-        datasetId: timeline.dataset_id,
-        q: nextSearch.trim() || undefined,
-        actor: activeActor === "All" ? undefined : activeActor,
-        page: 1,
-        pageSize: timeline.page_size ?? 25,
-      });
-    }
-  };
-
-  const handlePageChange = (nextPage: number) => {
-    if (!timeline?.dataset_id) return;
-    onFilterDataset({
+  const buildFilterPayload = (overrides?: Partial<TimelineFilterParams>): TimelineFilterParams | null => {
+    if (!timeline?.dataset_id) return null;
+    const parsedStart = startYear.trim() !== "" ? Number(startYear) : undefined;
+    const parsedEnd = endYear.trim() !== "" ? Number(endYear) : undefined;
+    return {
       datasetId: timeline.dataset_id,
       q: searchTerm.trim() || undefined,
       actor: activeActor === "All" ? undefined : activeActor,
-      page: nextPage,
+      location: activeLocation || undefined,
+      startYear: parsedStart != null && !Number.isNaN(parsedStart) ? parsedStart : undefined,
+      endYear: parsedEnd != null && !Number.isNaN(parsedEnd) ? parsedEnd : undefined,
+      page: 1,
       pageSize: timeline.page_size ?? 25,
+      ...overrides,
+    };
+  };
+
+  // Debounce keyword search for dataset filtering (~250ms)
+  useEffect(() => {
+    if (!timeline?.dataset_id) return;
+    if (searchTerm === lastDispatchedQueryRef.current) return;
+    const timer = setTimeout(() => {
+      lastDispatchedQueryRef.current = searchTerm;
+      const payload = buildFilterPayload({ q: searchTerm.trim() || undefined, page: 1 });
+      if (payload) onFilterDataset(payload);
+    }, 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm, timeline?.dataset_id]);
+
+  const handleActorTabChange = (actorValue: string) => {
+    setActiveActor(actorValue);
+    const payload = buildFilterPayload({
+      actor: actorValue === "All" ? undefined : actorValue,
+      page: 1,
     });
+    if (payload) onFilterDataset(payload);
+  };
+
+  const handleApplyRangeOrLocation = (nextLoc: string, nextStart: string, nextEnd: string) => {
+    setActiveLocation(nextLoc);
+    setStartYear(nextStart);
+    setEndYear(nextEnd);
+    const parsedStart = nextStart.trim() !== "" ? Number(nextStart) : undefined;
+    const parsedEnd = nextEnd.trim() !== "" ? Number(nextEnd) : undefined;
+    const payload = buildFilterPayload({
+      location: nextLoc || undefined,
+      startYear: parsedStart != null && !Number.isNaN(parsedStart) ? parsedStart : undefined,
+      endYear: parsedEnd != null && !Number.isNaN(parsedEnd) ? parsedEnd : undefined,
+      page: 1,
+    });
+    if (payload) onFilterDataset(payload);
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    const payload = buildFilterPayload({ page: nextPage });
+    if (payload) onFilterDataset(payload);
   };
 
   const currentPage = timeline?.page ?? 1;
   const pageSize = timeline?.page_size ?? 25;
   const totalCount = timeline?.total_count ?? visibleEvents.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const availableLocations = timeline?.facets?.available_locations ?? [];
+
+  const sanitizedMapping = useMemo(() => {
+    const entries = Object.entries(columnMapping).filter(([, v]) => typeof v === "string" && v.trim() !== "");
+    return entries.length > 0 ? (Object.fromEntries(entries) as ColumnMapping) : undefined;
+  }, [columnMapping]);
 
   return (
     <>
       {mode === "dataset" ? (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3">
-          <div>
-            <p className="text-sm font-medium text-q-text-primary">Dataset Mode (.csv, .tsv, .json, .jsonl)</p>
-            <p className="text-xs text-q-text-secondary">
-              Upload any historical dataset up to 10 MB / 5,000 rows to normalize dates, extract entities, and link events.
-            </p>
+        <div className="mb-6 rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-q-text-primary">Dataset Mode (.csv, .tsv, .json, .jsonl)</p>
+              <p className="text-xs text-q-text-secondary">
+                Upload any historical dataset up to 10 MB / 5,000 rows to normalize dates, extract entities, and link events.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setShowMapping((prev) => !prev)}>
+                {showMapping ? "Hide column mapping" : "Column mapping"}
+              </Button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,.tsv,.json,.jsonl"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onUploadDataset(file, sanitizedMapping);
+                  e.target.value = "";
+                }}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={loading}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {loading ? "Processing dataset..." : "Upload dataset file"}
+              </Button>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".csv,.tsv,.json,.jsonl"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) onUploadDataset(file);
-                e.target.value = "";
-              }}
-            />
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={loading}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {loading ? "Processing dataset..." : "Upload dataset file"}
-            </Button>
-          </div>
+
+          {showMapping ? (
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/10 pt-3 sm:grid-cols-5">
+              {(["date", "title", "description", "people", "locations"] as const).map((field) => (
+                <input
+                  key={field}
+                  type="text"
+                  value={columnMapping[field] ?? ""}
+                  onChange={(e) =>
+                    setColumnMapping((prev) => ({ ...prev, [field]: e.target.value }))
+                  }
+                  placeholder={`${field} column`}
+                  className="rounded-lg border border-white/10 bg-black/20 px-2.5 py-1.5 text-xs text-q-text-primary placeholder:text-q-text-secondary focus:outline-none"
+                />
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -219,6 +375,7 @@ export function ChronologyWorkspace({
               onClick={() => {
                 setSelectedId(null);
                 setActiveActor("All");
+                setActiveSource("All");
                 onSelectSavedTimeline(item);
               }}
             >
@@ -290,13 +447,43 @@ export function ChronologyWorkspace({
 
         {timeline?.dataset_id ? (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <input
-              type="search"
-              value={searchTerm}
-              onChange={(e) => handleDatasetSearch(e.target.value)}
-              placeholder="Filter dataset events by keyword..."
-              className="w-full max-w-xs rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-q-text-primary placeholder:text-q-text-secondary focus:outline-none"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Filter dataset events..."
+                className="w-56 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-q-text-primary placeholder:text-q-text-secondary focus:outline-none"
+              />
+              <input
+                type="number"
+                value={startYear}
+                onChange={(e) => handleApplyRangeOrLocation(activeLocation, e.target.value, endYear)}
+                placeholder="From year"
+                className="w-28 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-sm text-q-text-primary placeholder:text-q-text-secondary focus:outline-none"
+              />
+              <input
+                type="number"
+                value={endYear}
+                onChange={(e) => handleApplyRangeOrLocation(activeLocation, startYear, e.target.value)}
+                placeholder="To year"
+                className="w-28 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-sm text-q-text-primary placeholder:text-q-text-secondary focus:outline-none"
+              />
+              {availableLocations.length > 0 ? (
+                <select
+                  value={activeLocation}
+                  onChange={(e) => handleApplyRangeOrLocation(e.target.value, startYear, endYear)}
+                  className="rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-sm text-q-text-primary focus:outline-none"
+                >
+                  <option value="">All locations</option>
+                  {availableLocations.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {loc}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+            </div>
             {totalPages > 1 ? (
               <div className="flex items-center gap-2 text-xs text-q-text-secondary">
                 <Button
@@ -490,27 +677,53 @@ export function ChronologyWorkspace({
         </div>
         <div className="chronomind-network" aria-label="Relationship map">
           {mapNodes.length === 0 ? (
-            <span className="text-xs text-q-text-secondary">Load a timeline to inspect event links.</span>
+            <span className="p-4 text-xs text-q-text-secondary">Load a timeline to inspect event links.</span>
           ) : (
-            mapNodes.map((node, idx) => {
-              const slotClasses = ["node-a", "node-b", "node-c", "node-d", "node-e", "node-a"];
-              return (
-                <button
-                  key={node.id}
-                  type="button"
-                  onClick={() => setSelectedId(node.id)}
-                  className={`node ${slotClasses[idx % slotClasses.length]}`}
-                  title={node.title}
-                >
-                  {formatYearLabel(node.date_normalized)}
-                </button>
-              );
-            })
+            <>
+              <svg
+                className="pointer-events-none absolute inset-0 h-full w-full"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                {mapEdges.map((edge) => {
+                  const isActive =
+                    selected != null && (edge.fromId === selected.id || edge.toId === selected.id);
+                  return (
+                    <line
+                      key={edge.id}
+                      x1={edge.x1}
+                      y1={edge.y1}
+                      x2={edge.x2}
+                      y2={edge.y2}
+                      stroke={isActive ? "rgba(201,154,114,0.85)" : "rgba(196,151,111,0.28)"}
+                      strokeWidth={isActive ? "0.7" : "0.4"}
+                      strokeDasharray={edge.kind === "entity" ? "1.5 1.5" : undefined}
+                    />
+                  );
+                })}
+              </svg>
+              {mapNodes.map((node) => {
+                const isSelected = selected?.id === node.id;
+                return (
+                  <button
+                    key={node.id}
+                    type="button"
+                    onClick={() => setSelectedId(node.id)}
+                    style={{
+                      left: `${node.x}%`,
+                      top: `${node.y}%`,
+                      transform: "translate(-50%, -50%)",
+                    }}
+                    className={`node ${isSelected ? "border-[#c99a72] bg-[#1a1612] shadow-[0_0_16px_rgba(201,154,114,0.35)]" : ""}`}
+                    title={node.title}
+                  >
+                    {node.yearLabel}
+                  </button>
+                );
+              })}
+            </>
           )}
-          {mapNodes.length > 1 ? <span className="edge edge-a" /> : null}
-          {mapNodes.length > 2 ? <span className="edge edge-b" /> : null}
-          {mapNodes.length > 3 ? <span className="edge edge-c" /> : null}
-          {mapNodes.length > 4 ? <span className="edge edge-d" /> : null}
         </div>
       </section>
 

@@ -46,7 +46,7 @@ import {
 } from "@/lib/chronomind.functions";
 import { uploadDatasetFile } from "@/lib/chronomind.browser";
 import type { SavedTimelineRecord } from "@/lib/chronomind-timelines.server";
-import type { ChronoEvent, TimelineFilterParams, TimelineResponse } from "@/lib/chronomind.types";
+import type { ChronoEvent, ColumnMapping, TimelineFilterParams, TimelineResponse } from "@/lib/chronomind.types";
 import { ChronologyWorkspace } from "@/components/chronomind-workspace";
 import { IconTile } from "@/components/icon-tile";
 import { MyProjects } from "@/components/my-projects";
@@ -371,7 +371,7 @@ function BeforeState({
   timelineLoading: boolean;
   timelineError?: string | null;
   onRunQuery: (query: string) => void;
-  onUploadDataset: (file: File) => void;
+  onUploadDataset: (file: File, mapping?: ColumnMapping) => void;
   onFilterDataset: (params: TimelineFilterParams) => void;
   onSelectSavedTimeline: (record: SavedTimelineRecord) => void;
   onReconstructEvent: (event: ChronoEvent) => void;
@@ -929,12 +929,12 @@ export function StudioTemplate() {
   );
 
   const handleUploadDataset = useCallback(
-    async (file: File) => {
+    async (file: File, mapping?: ColumnMapping) => {
       if (timelineLoading) return;
       setTimelineLoading(true);
       setTimelineError(null);
       try {
-        const result = await uploadDatasetFile(file);
+        const result = await uploadDatasetFile(file, { mapping });
         setActiveTimeline(result);
         void saveTimelineFn({
           data: {
@@ -1117,7 +1117,7 @@ export function StudioTemplate() {
               setPrompt(q);
               void runArchiveQuery(q);
             }}
-            onUploadDataset={(file) => void handleUploadDataset(file)}
+            onUploadDataset={(file, mapping) => void handleUploadDataset(file, mapping)}
             onFilterDataset={(params) => void handleFilterDataset(params)}
             onSelectSavedTimeline={(record) => {
               setActiveTimeline(record.payload);
