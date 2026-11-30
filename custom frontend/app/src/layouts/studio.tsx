@@ -64,7 +64,7 @@ import type { TemplateItem } from "@/components/template-picker";
 import { UserGenerations } from "@/components/user-generations";
 import { appFaviconUrl, appMeta } from "@/lib/app-meta";
 import { cn } from "@/lib/utils";
-import { getSignInUrl, STUDIO_JOBS, uploadAsset } from "@/lib/fnf.browser";
+import { getSignInUrl, GUEST_SCOPE_KEY, STUDIO_JOBS, uploadAsset } from "@/lib/fnf.browser";
 import {
   generationToAssetItem,
   generationToGalleryItem,
@@ -550,6 +550,7 @@ export function StudioTemplate() {
   const jobClient = useFnfJobClient<typeof STUDIO_JOBS>();
   const mediaClient = useFnfMediaClient();
   const scopeKey = useRequiredFnfScopeKey();
+  const isGuest = scopeKey === GUEST_SCOPE_KEY;
   const queryClient = useQueryClient();
   const run = useGenerationRun(jobClient, { scopeKey });
   const [view, setView] = useState<StudioView>({ kind: "home" });
@@ -581,11 +582,13 @@ export function StudioTemplate() {
     ...jobsFeedQueryOptions(jobClient, HISTORY_QUERY, { scopeKey }),
     getNextPageParam: getNextStudioCursor,
     select: flattenFeedPages,
+    enabled: !isGuest,
   });
   const imageHistory = useInfiniteQuery({
     ...jobsFeedQueryOptions(jobClient, IMAGE_LIBRARY_QUERY, { scopeKey }),
     getNextPageParam: getNextStudioCursor,
     select: flattenFeedPages,
+    enabled: !isGuest,
   });
   const liveGenerations = useMemo(
     () => [...(history.data ?? []), ...(imageHistory.data ?? [])],
@@ -605,11 +608,13 @@ export function StudioTemplate() {
     select: flattenMediaPages,
     staleTime: 30_000,
     refetchOnWindowFocus: false,
+    enabled: !isGuest,
   });
   const projectData = useQuery({
     queryKey: projectsQueryKey,
     queryFn: () => listStudioProjectsFn(),
     refetchOnWindowFocus: false,
+    enabled: !isGuest,
   });
   const savedTimelinesQueryKey = useMemo(
     () => ["chronomind", "scope", scopeKey, "timelines"] as const,
@@ -1050,8 +1055,11 @@ export function StudioTemplate() {
     onPromptChange: setPrompt,
     cost: cost.data?.credits ?? "—",
     onGenerate: handleGenerate,
-    submitting: run.status === "submitting",
-    generateDisabled: !canGenerate,
+    submitting:
+      (view.kind === "home" && mode === "archive" && timelineLoading) ||
+      run.status === "submitting",
+    generateDisabled:
+      !canGenerate || (view.kind === "home" && mode === "archive" && timelineLoading),
     error: submitError ?? run.error?.message ?? runFailure ?? run.warning ?? undefined,
   };
 

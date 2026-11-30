@@ -13,18 +13,34 @@ export class ChronoMindApiError extends Error {
   }
 }
 
-async function fetchChronoMind(path: string, init: RequestInit): Promise<TimelineResponse> {
+async function fetchChronoMind(
+  path: string,
+  init: RequestInit,
+  clientIp?: string,
+): Promise<TimelineResponse> {
   const { chronomindApiUrl } = getServerConfig();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
+  const headers = new Headers(init.headers);
+  if (clientIp) {
+    headers.set("X-Forwarded-For", clientIp);
+  }
+
   try {
     const response = await fetch(`${chronomindApiUrl}${path}`, {
       ...init,
+      headers,
       signal: controller.signal,
     });
 
     if (!response.ok) {
+      if (response.status === 429) {
+        const retryAfter = response.headers.get("retry-after");
+        const waitHint = retryAfter ? ` Please wait ${retryAfter}s and try again.` : " Please wait a moment and try again.";
+        throw new ChronoMindApiError(`Too many requests.${waitHint}`, 429);
+      }
+
       let detail = `ChronoMind API request failed (${response.status})`;
       try {
         const errBody = (await response.json()) as { detail?: string };
@@ -52,34 +68,54 @@ async function fetchChronoMind(path: string, init: RequestInit): Promise<Timelin
   }
 }
 
-export function queryChronoMind(query: string): Promise<TimelineResponse> {
-  return fetchChronoMind("/api/v1/query", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query }),
-  });
+export function queryChronoMind(query: string, clientIp?: string): Promise<TimelineResponse> {
+  return fetchChronoMind(
+    "/api/v1/query",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    },
+    clientIp,
+  );
 }
 
-export function extractChronoMindText(text: string): Promise<TimelineResponse> {
-  return fetchChronoMind("/api/v1/extract", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
-  });
+export function extractChronoMindText(text: string, clientIp?: string): Promise<TimelineResponse> {
+  return fetchChronoMind(
+    "/api/v1/extract",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    },
+    clientIp,
+  );
 }
 
-export function uploadChronoMindDataset(formData: FormData, page = 1, pageSize = 25): Promise<TimelineResponse> {
+export function uploadChronoMindDataset(
+  formData: FormData,
+  page = 1,
+  pageSize = 25,
+  clientIp?: string,
+): Promise<TimelineResponse> {
   const params = new URLSearchParams({
     page: String(page),
     page_size: String(pageSize),
   });
-  return fetchChronoMind(`/api/v1/dataset?${params.toString()}`, {
-    method: "POST",
-    body: formData,
-  });
+  return fetchChronoMind(
+    `/api/v1/dataset?${params.toString()}`,
+    {
+      method: "POST",
+      body: formData,
+    },
+    clientIp,
+  );
 }
 
-export function fetchDatasetTimeline(params: TimelineFilterParams): Promise<TimelineResponse> {
+export function fetchDatasetTimeline(
+  params: TimelineFilterParams,
+  clientIp?: string,
+): Promise<TimelineResponse> {
   const query = new URLSearchParams();
   if (params.q) query.set("q", params.q);
   if (params.startYear != null) query.set("start_year", String(params.startYear));
@@ -92,5 +128,6 @@ export function fetchDatasetTimeline(params: TimelineFilterParams): Promise<Time
   return fetchChronoMind(
     `/api/v1/timelines/${encodeURIComponent(params.datasetId)}?${query.toString()}`,
     { method: "GET" },
+    clientIp,
   );
 }

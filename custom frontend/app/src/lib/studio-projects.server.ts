@@ -71,7 +71,9 @@ async function ownerKey(): Promise<string> {
     return `user:${user.id}:workspace:${workspace?.id ?? user.workspaceId ?? "personal"}`;
   } catch (error) {
     if (import.meta.env.DEV) return "development:local";
-    throw error;
+    if (error instanceof ApiJobError && error.status === 401) throw error;
+    // Standalone Cloudflare deployments without fnf.internal fall back to guest scope.
+    return "guest";
   }
 }
 

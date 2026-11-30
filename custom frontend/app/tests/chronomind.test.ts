@@ -82,13 +82,17 @@ describe("ChronoMind server client (chronomind.server.ts)", () => {
 
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       calls.push({ url: String(input), method: init?.method });
+      if (String(input).endsWith("/api/v1/query")) {
+        const hdrs = new Headers(init?.headers);
+        expect(hdrs.get("X-Forwarded-For")).toBe("203.0.113.42");
+      }
       return new Response(JSON.stringify(makeTimeline("Rome", "ds-1")), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
     }) as typeof fetch;
 
-    const qRes = await queryChronoMind("Roman Empire");
+    const qRes = await queryChronoMind("Roman Empire", "203.0.113.42");
     expect(qRes.topic).toBe("Rome");
 
     await extractChronoMindText("In 1776, George Washington crossed the Delaware River.");
@@ -123,6 +127,16 @@ describe("ChronoMind server client (chronomind.server.ts)", () => {
       name: "ChronoMindApiError",
       status: 404,
       message: "Dataset expired",
+    });
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ detail: "Rate limit" }), {
+        status: 429,
+        headers: { "Retry-After": "15" },
+      })) as typeof fetch;
+    await expect(queryChronoMind("RateLimited")).rejects.toMatchObject({
+      status: 429,
+      message: "Too many requests. Please wait 15s and try again.",
     });
 
     globalThis.fetch = (async () => new Response("Bad Gateway", { status: 502 })) as typeof fetch;

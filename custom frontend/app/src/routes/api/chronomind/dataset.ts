@@ -45,8 +45,12 @@ export const Route = createFileRoute("/api/chronomind/dataset")({
           const url = new URL(request.url);
           const page = Math.max(1, Number(url.searchParams.get("page") ?? "1") || 1);
           const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get("page_size") ?? "25") || 25));
+          const clientIp =
+            request.headers.get("cf-connecting-ip")?.trim() ??
+            request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+            undefined;
 
-          const data = await uploadChronoMindDataset(form, page, pageSize);
+          const data = await uploadChronoMindDataset(form, page, pageSize, clientIp);
           return Response.json(data);
         } catch (error) {
           if (error instanceof ChronoMindApiError) {
