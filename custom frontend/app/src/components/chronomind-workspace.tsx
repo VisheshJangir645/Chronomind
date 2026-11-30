@@ -127,15 +127,10 @@ interface ChronologyWorkspaceProps {
   mode: string;
   loading: boolean;
   error?: string | null;
-  realGenerationCount: number;
   onRunQuery: (query: string) => void;
   onUploadDataset: (file: File, mapping?: ColumnMapping) => void;
   onFilterDataset: (params: TimelineFilterParams) => void;
   onSelectSavedTimeline: (record: SavedTimelineRecord) => void;
-  onReconstructEvent: (event: ChronoEvent) => void;
-  onOpenAllGenerations: () => void;
-  onOpenProjects: () => boolean;
-  onFocusComposer: () => void;
 }
 
 export function ChronologyWorkspace({
@@ -144,15 +139,10 @@ export function ChronologyWorkspace({
   mode,
   loading,
   error,
-  realGenerationCount,
   onRunQuery,
   onUploadDataset,
   onFilterDataset,
   onSelectSavedTimeline,
-  onReconstructEvent,
-  onOpenAllGenerations,
-  onOpenProjects,
-  onFocusComposer,
 }: ChronologyWorkspaceProps) {
   const [zoom, setZoom] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -652,14 +642,6 @@ export function ChronologyWorkspace({
                       ))}
                     </div>
                   ) : null}
-                  <div className="mt-3 flex flex-col gap-2">
-                    <Button variant="primary" size="sm" onClick={() => onReconstructEvent(selected)}>
-                      Reconstruct moment
-                    </Button>
-                    <Button variant="tertiary" size="sm" onClick={onOpenAllGenerations}>
-                      Open generated archive media
-                    </Button>
-                  </div>
                 </aside>
               </div>
             ) : null}
@@ -724,24 +706,6 @@ export function ChronologyWorkspace({
               })}
             </>
           )}
-        </div>
-      </section>
-
-      <section className="chronomind-footer-grid">
-        <div>
-          <span className="chronomind-label">{realGenerationCount} / GENERATED MEDIA</span>
-          <h2>Reconstruct a moment.</h2>
-          <p>
-            Use the composer above or click Reconstruct moment on any event to turn an extracted historical moment into a visual scene.
-          </p>
-        </div>
-        <div className="chronomind-actions">
-          <Button variant="marketingPrimary" size="md" onClick={onFocusComposer}>
-            Explore another query
-          </Button>
-          <Button variant="tertiary" size="md" onClick={() => onOpenProjects()}>
-            Open archive projects
-          </Button>
         </div>
       </section>
     </>

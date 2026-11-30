@@ -267,12 +267,6 @@ function StudioSidebar({
               start={<IconTile as={IconHomeFilled} gradient="blue" />}
               title="Chronology"
             />
-            <Sidebar.Item
-              selected={view.kind === "all"}
-              onClick={() => handleNavigation({ kind: "all" })}
-              start={<IconTile as={IconImagesFilled} gradient="purple" />}
-              title="Generated Archive"
-            />
           </Sidebar.SectionItems>
         </Sidebar.Section>
 
@@ -349,7 +343,6 @@ function StudioSidebar({
 }
 
 function BeforeState({
-  generations,
   dock,
   timeline,
   savedTimelines,
@@ -359,12 +352,8 @@ function BeforeState({
   onUploadDataset,
   onFilterDataset,
   onSelectSavedTimeline,
-  onReconstructEvent,
-  onOpenAllGenerations,
-  onOpenProjects,
   projectError,
 }: {
-  generations: GalleryItem[];
   dock: StudioDockProps;
   timeline: TimelineResponse | null;
   savedTimelines: SavedTimelineRecord[];
@@ -374,13 +363,8 @@ function BeforeState({
   onUploadDataset: (file: File, mapping?: ColumnMapping) => void;
   onFilterDataset: (params: TimelineFilterParams) => void;
   onSelectSavedTimeline: (record: SavedTimelineRecord) => void;
-  onReconstructEvent: (event: ChronoEvent) => void;
-  onOpenAllGenerations: () => void;
-  onOpenProjects: () => boolean;
   projectError?: string;
 }) {
-  const realGenerationCount = generations.filter((item) => item.status === "ready").length;
-
   return (
     <div className="chronomind-shell min-h-0 flex-1 overflow-y-auto">
       <section className="chronomind-hero">
@@ -415,17 +399,10 @@ function BeforeState({
         mode={dock.mode}
         loading={timelineLoading}
         error={timelineError}
-        realGenerationCount={realGenerationCount}
         onRunQuery={onRunQuery}
         onUploadDataset={onUploadDataset}
         onFilterDataset={onFilterDataset}
         onSelectSavedTimeline={onSelectSavedTimeline}
-        onReconstructEvent={onReconstructEvent}
-        onOpenAllGenerations={onOpenAllGenerations}
-        onOpenProjects={onOpenProjects}
-        onFocusComposer={() =>
-          document.getElementById("chronomind-composer")?.scrollIntoView({ behavior: "smooth" })
-        }
       />
 
       {projectError ? <Typography as="p" variant="body-sm-regular" color="danger" className="px-4 pb-8">{projectError}</Typography> : null}
@@ -614,7 +591,6 @@ export function StudioTemplate() {
     queryKey: projectsQueryKey,
     queryFn: () => listStudioProjectsFn(),
     refetchOnWindowFocus: false,
-    enabled: !isGuest,
   });
   const savedTimelinesQueryKey = useMemo(
     () => ["chronomind", "scope", scopeKey, "timelines"] as const,
@@ -884,25 +860,9 @@ export function StudioTemplate() {
     setSettingValues((current) => ({ ...current, format: template.category }));
   };
 
-  const allowPersonalNavigation = useCallback(() => {
-    const signInUrl = getSignInUrl(
-      scopeKey,
-      `${window.location.pathname}${window.location.search}${window.location.hash}`,
-    );
-    if (signInUrl != null) {
-      setPendingSignInUrl(signInUrl);
-      return false;
-    }
-    return true;
-  }, [scopeKey]);
-
-  const handleViewChange = useCallback(
-    (nextView: StudioView) => {
-      if (nextView.kind !== "home" && !allowPersonalNavigation()) return;
-      setView(nextView);
-    },
-    [allowPersonalNavigation],
-  );
+  const handleViewChange = useCallback((nextView: StudioView) => {
+    setView(nextView);
+  }, []);
 
   const runArchiveQuery = useCallback(
     async (rawQuery: string) => {
@@ -974,42 +934,11 @@ export function StudioTemplate() {
     [],
   );
 
-  const handleReconstructEvent = useCallback(
-    (event: ChronoEvent) => {
-      if (!allowPersonalNavigation() || run.status === "submitting") return;
-      const scenePrompt = `Historical scene reconstruction (${event.date_normalized}): ${event.title}. ${event.description}`;
-      setPrompt(scenePrompt);
-      setSubmitError(null);
-      runProjectId.current = view.kind === "project" ? view.projectId : undefined;
-      navigateToAllOnSubmitRef.current = runProjectId.current == null;
-      void run
-        .start({
-          ...input,
-          prompt: { instruction: scenePrompt },
-        })
-        .then((created) => {
-          if (created.length === 0) navigateToAllOnSubmitRef.current = false;
-        });
-    },
-    [allowPersonalNavigation, input, run, view],
-  );
-
   const handleGenerate = () => {
     if (!canGenerate) return;
-    if (view.kind === "home" && mode === "archive") {
+    if (mode === "archive") {
       void runArchiveQuery(prompt);
-      return;
     }
-    if (run.status === "submitting") return;
-    if (!allowPersonalNavigation()) return;
-    setSubmitError(null);
-    runProjectId.current = view.kind === "project" ? view.projectId : undefined;
-    // The host approval iframe owns confirmation. Do not navigate away from
-    // Home until the approved submit has actually created a generation.
-    navigateToAllOnSubmitRef.current = runProjectId.current == null;
-    void run.start(input).then((generations) => {
-      if (generations.length === 0) navigateToAllOnSubmitRef.current = false;
-    });
   };
 
   const promptUploads = PROMPT_UPLOADS.map((upload) => ({
@@ -1113,45 +1042,30 @@ export function StudioTemplate() {
             </Modal.Content>
           </Modal.Root>
         </div>
-        {view.kind === "home" ? (
-          <BeforeState
-            generations={galleryItems}
-            dock={dock}
-            timeline={activeTimeline}
-            savedTimelines={savedTimelinesQuery.data ?? []}
-            timelineLoading={timelineLoading}
-            timelineError={timelineError}
-            onRunQuery={(q) => {
-              setPrompt(q);
-              void runArchiveQuery(q);
-            }}
-            onUploadDataset={(file, mapping) => void handleUploadDataset(file, mapping)}
-            onFilterDataset={(params) => void handleFilterDataset(params)}
-            onSelectSavedTimeline={(record) => {
-              setActiveTimeline(record.payload);
-              setTimelineError(null);
-            }}
-            onReconstructEvent={handleReconstructEvent}
-            onOpenAllGenerations={() => handleViewChange({ kind: "all" })}
-            onOpenProjects={allowPersonalNavigation}
-            projectError={
-              projectData.error instanceof Error ? projectData.error.message : undefined
-            }
-          />
-        ) : (
-          <GenerationsState
-            items={visibleItems}
-            previewItems={galleryItems}
-            title={selectedProject?.name ?? "All Generations"}
-            loading={history.isPending && visibleItems.length === 0}
-            error={history.error instanceof Error ? history.error.message : undefined}
-            hasMore={history.error == null && history.hasNextPage === true}
-            loadingMore={history.isFetchingNextPage}
-            onLoadMore={loadMoreLibraryVideos}
-            manualLoadMore={view.kind === "project"}
-            dock={dock}
-          />
-        )}
+        <BeforeState
+          dock={dock}
+          timeline={activeTimeline}
+          savedTimelines={
+            view.kind === "project"
+              ? (savedTimelinesQuery.data ?? []).filter((t) => t.projectId === view.projectId)
+              : (savedTimelinesQuery.data ?? [])
+          }
+          timelineLoading={timelineLoading}
+          timelineError={timelineError}
+          onRunQuery={(q) => {
+            setPrompt(q);
+            void runArchiveQuery(q);
+          }}
+          onUploadDataset={(file, mapping) => void handleUploadDataset(file, mapping)}
+          onFilterDataset={(params) => void handleFilterDataset(params)}
+          onSelectSavedTimeline={(record) => {
+            setActiveTimeline(record.payload);
+            setTimelineError(null);
+          }}
+          projectError={
+            projectData.error instanceof Error ? projectData.error.message : undefined
+          }
+        />
       </main>
     </div>
   );
