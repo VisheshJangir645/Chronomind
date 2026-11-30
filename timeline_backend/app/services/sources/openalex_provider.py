@@ -19,7 +19,7 @@ class OpenAlexProvider(SourceProvider):
         try:
             resp = await client.get(
                 OPENALEX_WORKS_URL,
-                params={"search": query, "per-page": 4, "sort": "cited_by_count:desc"},
+                params={"search": query, "per-page": 4, "sort": "relevance_score:desc"},
                 timeout=6.0,
             )
             resp.raise_for_status()

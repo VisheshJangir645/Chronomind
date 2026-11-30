@@ -4,7 +4,12 @@ from dateutil import parser as du_parser
 
 
 BCE_RE = re.compile(r'\b(\d{1,4})\s*(?:BCE|BC)\b', re.IGNORECASE)
-CE_RE = re.compile(r'\b(\d{3,4})\s*(?:CE|AD)?\b', re.IGNORECASE)
+CE_EXPLICIT_RE = re.compile(r'\b(\d{1,4})\s*(?:CE|AD)\b', re.IGNORECASE)
+YEAR_4DIGIT_RE = re.compile(r'\b(1[0-9]{3}|20[0-2][0-9]|2030)\b')
+YEAR_3DIGIT_CTX_RE = re.compile(
+    r'\b(?:in|on|by|from|around|circa|until|before|after)\s+(\d{3})\b',
+    re.IGNORECASE,
+)
 ISO_DATE_RE = re.compile(r'^(-?\d{1,4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?$')
 CENTURY_RE = re.compile(r'(early|mid|late)?\-?\s*(\d{1,2})(?:st|nd|rd|th)?\s*century', re.IGNORECASE)
 
@@ -34,10 +39,21 @@ def extract_year_info(text: str) -> Optional[Tuple[str, int, bool]]:
         if 1 <= year_val <= 4000:
             return str(year_val).zfill(4), -year_val, True
 
-    ce_match = CE_RE.search(text)
-    if ce_match:
-        year_val = int(ce_match.group(1))
-        if 100 <= year_val <= 2030:
+    ce_explicit = CE_EXPLICIT_RE.search(text)
+    if ce_explicit:
+        year_val = int(ce_explicit.group(1))
+        if 1 <= year_val <= 2030:
+            return str(year_val).zfill(4), year_val, False
+
+    y4_match = YEAR_4DIGIT_RE.search(text)
+    if y4_match:
+        year_val = int(y4_match.group(1))
+        return str(year_val).zfill(4), year_val, False
+
+    y3_match = YEAR_3DIGIT_CTX_RE.search(text)
+    if y3_match:
+        year_val = int(y3_match.group(1))
+        if 100 <= year_val <= 999:
             return str(year_val).zfill(4), year_val, False
 
     return None

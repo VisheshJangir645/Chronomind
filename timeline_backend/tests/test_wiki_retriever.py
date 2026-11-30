@@ -46,6 +46,7 @@ def test_extract_year_info_all_eras_and_boundaries():
     assert retriever._extract_year_info("In year 0 BCE nothing happened.") is None
     assert retriever._extract_year_info("In 5000 BCE early settlements existed.") is None
     assert retriever._extract_year_info("Only 50 soldiers marched.") is None
+    assert retriever._extract_year_info("Over 100,000 people starved in Paris.") is None
     assert retriever._extract_year_info("In 2099 robots will rule.") is None
 
 

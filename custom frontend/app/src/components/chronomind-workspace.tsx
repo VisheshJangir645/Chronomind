@@ -621,6 +621,12 @@ export function ChronologyWorkspace({
                       </div>
                     </>
                   ) : null}
+                  {selected.relevance_score != null ? (
+                    <div className="chronomind-source-row">
+                      <span>Query relevance</span>
+                      <span>{Math.round(selected.relevance_score * 100)}%</span>
+                    </div>
+                  ) : null}
                   <div className="chronomind-source-row">
                     <span>Sources</span>
                     <span>{selected.sources.join(", ")}</span>
