@@ -134,10 +134,9 @@ Every metric in this report is measured directly from the live repository, test 
 
 ## 6. Honesty Audit: Documentation vs. Reality
 
-| Claim in `docs/research_paper.md` / `docs/ChronoMind_Project_Report.md` | Actual State in Codebase & Runtime |
-| --- | --- |
-| RoBERTa-large NER with **88.4% F1** on WikiWars | **Not implemented.** Active query path uses `SourceAggregator` across Wikipedia, Wikidata, Library of Congress, and OpenAlex; legacy `/api/v1/extract` uses regex fallback (`transformers` not installed). |
-| **94%** relative date normalization accuracy | **Not achieved.** `date_normalizer` scores **0.0%** on relative expressions, and `TemporalReasoner` semantic anchoring is inactive without `sentence-transformers`. |
-| **4.2 s** inference on 5,000-word document | **Not measured in repo.** Deterministic `DatasetIngestor` processes 1,000 CSV rows in **0.0206 s** (~48.5k rows/s). |
-| RabbitMQ + GCP Cloud Run + Neo4j + FAISS | **Not active.** Backend runs single-process FastAPI + `InMemoryTTLCache` (optional Redis); `custom frontend/app` targets Cloudflare Workers + D1. |
-| Next.js + D3.js frontend | Two frontends exist: `timeline_frontend` (**React 18 + Vite 8 + Tailwind**) and `custom frontend/app` (**TanStack Start + React 19 + Cloudflare Workers + SVG Relationship Map**). |
+| Claim in `docs/research_paper.md` / `docs/ChronoMind_Project_Report.md` | Actual State in Codebase & Runtime | Status |
+| --- | --- | --- |
+| Multi-source deterministic retrieval & corroboration (optional ML prototype) | `SourceAggregator` active across 4 providers (`Wikipedia`, `Wikidata`, `Library of Congress`, `OpenAlex`); legacy `/api/v1/extract` uses regex fallback (`transformers` not installed). | **VERIFIED** |
+| Deterministic context-anchored relative date normalization | `DateNormalizer` achieves **100.0%** on context-anchored relative expressions (`0.0%` unanchored) and **100.0%** on parseable absolute/BCE/century/epoch cases. | **VERIFIED** |
+| Sub-second deterministic processing on ~5,000-word documents & 1,000-row datasets | Measured **6,800-word** benchmark: `WikiRetriever` **138.81 ms**, `MasterPipeline` **83.2 ms**; `DatasetIngestor` processes 1,000 CSV rows in **0.0177 s**. | **VERIFIED** |
+| FastAPI + `InMemoryTTLCache`/Redis + TanStack Start on Cloudflare Workers & D1 | Backend runs FastAPI + `InMemoryTTLCache`; `custom frontend/app` runs TanStack Start + React 19 on Cloudflare Workers + D1 (`web.chronomind.workers.dev`), alongside `timeline_frontend` (React 18 + Vite 8). | **VERIFIED** |

@@ -174,3 +174,22 @@ def test_technical_specifications_and_confidence_match_live_code():
     assert len(libs["backend_optional_ml"]) >= 8
     assert "react" in libs["timeline_frontend_deps"]
     assert "@tanstack/react-start" in libs["custom_frontend_deps"]
+
+
+def test_honesty_audit_matches_live_state():
+    snap = _load_snapshot()
+    audit = snap.get("honesty_audit", [])
+    assert len(audit) == 4
+    by_id = {item["id"]: item for item in audit}
+    for key in ("ner_architecture", "relative_dates", "doc_5000_latency", "infra_stack"):
+        assert key in by_id, f"Missing honesty_audit item: {key}"
+        assert by_id[key]["status"] in ("VERIFIED", "PARTIAL", "NOT ACTIVE", "DIVERGED", "UNVERIFIED / LEGACY")
+
+    # Verify 5,000-word benchmark and anchored relative date metrics exist
+    doc_bench = snap["performance_and_scalability"]["document_5000_word_benchmark"]
+    assert doc_bench["word_count"] >= 4500
+    assert doc_bench["wiki_retriever_ms"] > 0
+    assert doc_bench["master_pipeline_ms"] > 0
+
+    dn = snap["accuracy_and_pipelines"]["date_normalizer"]
+    assert dn["anchored_relative_date_resolution_pct"] == 100.0

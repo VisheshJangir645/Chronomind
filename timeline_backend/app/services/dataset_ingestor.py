@@ -265,6 +265,7 @@ class DatasetIngestor:
         seen = set()
         normalized_events: List[Dict[str, Any]] = []
         progress_step = max(1, total_rows // 20)
+        last_resolved_year: Optional[int] = None
 
         for idx, row in enumerate(rows, start=1):
             raw_date = str(row.get(col_map["date"], "") or "").strip() if col_map["date"] else ""
@@ -285,7 +286,11 @@ class DatasetIngestor:
                 raw_desc = raw_title
 
             date_input = raw_date or raw_desc
-            date_normalized, _ = normalize_date_string(date_input)
+            date_normalized, resolved_year = normalize_date_string(
+                date_input, anchor_year=last_resolved_year
+            )
+            if resolved_year is not None:
+                last_resolved_year = resolved_year
 
             dedup_key = (date_normalized, raw_title.lower())
             if dedup_key in seen:

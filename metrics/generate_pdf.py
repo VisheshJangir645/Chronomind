@@ -135,8 +135,14 @@ def build_html(snap: Dict[str, Any]) -> str:
     mh = tech["models_and_heuristics"]
     libs = tech["libraries"]
 
+    scenario_labels = {
+        "single_precise": "Single Source (Precise Date)",
+        "corroborated_2_sources_precise": "Corroborated (2 Sources, Precise Date)",
+        "conflicted_2_sources": "Conflicted (2 Sources, Date Mismatch)",
+        "single_coarse_jan1": "Single Source (Coarse Jan-1 Date)",
+    }
     conf_samples_rows = "\n".join(
-        f"<tr><td><code>{html.escape(label)}</code></td>"
+        f"<tr><td><strong>{html.escape(scenario_labels.get(label, label))}</strong></td>"
         f"<td class='num'>{s['model_probability']:.3f}</td>"
         f"<td class='num'>{s['source_agreement']:.3f}</td>"
         f"<td class='num'>{s['temporal_consistency']:.3f}</td>"
@@ -152,9 +158,17 @@ def build_html(snap: Dict[str, Any]) -> str:
     ]
     lib_rows = "\n".join(
         f"<tr><td><strong>{html.escape(layer)}</strong></td>"
-        f"<td><code>{html.escape(pkgs)}</code></td>"
+        f"<td class='wrap-code'>{html.escape(pkgs)}</td>"
         f"<td>{html.escape(purpose)}</td></tr>"
         for layer, pkgs, purpose in lib_purpose_map
+    )
+
+    honesty_rows = "\n".join(
+        f"<tr><td>{html.escape(item['claim'])}</td>"
+        f"<td>{html.escape(item['actual_state'])}</td>"
+        f"<td><span class=\"{'badge-pass' if item['status'] == 'VERIFIED' else 'badge-warn'}\">"
+        f"{html.escape(item['status'])}</span></td></tr>"
+        for item in snap.get("honesty_audit", [])
     )
 
     return f"""<!DOCTYPE html>
@@ -165,20 +179,20 @@ def build_html(snap: Dict[str, Any]) -> str:
 <style>
   @page {{
     size: A4;
-    margin: 11mm 12mm 11mm 12mm;
+    margin: 11mm 13mm 11mm 13mm;
   }}
   * {{ box-sizing: border-box; }}
   body {{
     font-family: 'Segoe UI', Inter, -apple-system, BlinkMacSystemFont, sans-serif;
     color: #0f172a;
     background: #ffffff;
-    font-size: 8.8pt;
-    line-height: 1.38;
+    font-size: 8.9pt;
+    line-height: 1.4;
     margin: 0;
   }}
   code {{
     font-family: 'Cascadia Code', 'Consolas', monospace;
-    font-size: 8pt;
+    font-size: 8.2pt;
     background: #f1f5f9;
     padding: 1px 4px;
     border-radius: 3px;
@@ -187,29 +201,37 @@ def build_html(snap: Dict[str, Any]) -> str:
   td code, .footer-note code {{
     white-space: nowrap;
   }}
+  td.wrap-code {{
+    font-family: 'Cascadia Code', 'Consolas', monospace;
+    font-size: 8pt;
+    color: #334155;
+    line-height: 1.4;
+    white-space: normal;
+    word-break: break-word;
+  }}
   .header {{
     background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
     color: #f8fafc;
-    padding: 14px 18px;
+    padding: 16px 20px;
     border-radius: 8px;
-    margin-bottom: 11px;
+    margin-bottom: 14px;
   }}
   .header h1 {{
-    margin: 0 0 3px 0;
-    font-size: 16.5pt;
+    margin: 0 0 4px 0;
+    font-size: 17pt;
     font-weight: 700;
     letter-spacing: -0.02em;
   }}
   .header .subtitle {{
     margin: 0 0 8px 0;
     color: #cbd5e1;
-    font-size: 9pt;
+    font-size: 9.2pt;
   }}
   .meta-row {{
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
-    font-size: 8pt;
+    gap: 14px;
+    font-size: 8.2pt;
     color: #94a3b8;
   }}
   .meta-row strong {{ color: #e2e8f0; }}
@@ -217,8 +239,8 @@ def build_html(snap: Dict[str, Any]) -> str:
   .kpi-grid {{
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: 10px;
+    margin-bottom: 14px;
     break-inside: avoid;
   }}
   .kpi-card {{
@@ -226,40 +248,40 @@ def build_html(snap: Dict[str, Any]) -> str:
     border: 1px solid #e2e8f0;
     border-top: 3px solid #2563eb;
     border-radius: 6px;
-    padding: 8px 10px;
+    padding: 9px 12px;
   }}
   .kpi-label {{
-    font-size: 7.4pt;
+    font-size: 7.5pt;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: #64748b;
     font-weight: 600;
   }}
   .kpi-value {{
-    font-size: 14pt;
+    font-size: 14.5pt;
     font-weight: 700;
     color: #0f172a;
     margin: 2px 0;
   }}
   .kpi-sub {{
-    font-size: 7.6pt;
+    font-size: 7.8pt;
     color: #475569;
   }}
 
   h2 {{
-    font-size: 10.8pt;
+    font-size: 11.2pt;
     font-weight: 700;
     color: #0f172a;
     border-bottom: 2px solid #e2e8f0;
-    padding-bottom: 3px;
-    margin: 12px 0 6px 0;
+    padding-bottom: 4px;
+    margin: 14px 0 8px 0;
     break-after: avoid;
   }}
   h3 {{
-    font-size: 9.2pt;
+    font-size: 9.5pt;
     font-weight: 600;
     color: #1e293b;
-    margin: 8px 0 4px 0;
+    margin: 10px 0 5px 0;
     break-after: avoid;
   }}
 
@@ -331,8 +353,8 @@ def build_html(snap: Dict[str, Any]) -> str:
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     border-radius: 6px;
-    padding: 10px 12px;
-    margin-bottom: 10px;
+    padding: 8px 11px;
+    margin-bottom: 8px;
     break-inside: avoid;
   }}
   .box ul {{
@@ -552,26 +574,7 @@ def build_html(snap: Dict[str, Any]) -> str:
     <tr><th>Claim in <code>docs/</code></th><th>Actual Verified State in Codebase &amp; Runtime</th><th>Status</th></tr>
   </thead>
   <tbody>
-    <tr>
-      <td>RoBERTa-large NER with 88.4% F1 on WikiWars</td>
-      <td>Active query path uses <code>SourceAggregator</code> (Wikipedia, Wikidata, LoC, OpenAlex); legacy <code>/api/v1/extract</code> runs regex fallback (<code>transformers</code> not installed).</td>
-      <td><span class="badge-warn">UNVERIFIED / LEGACY</span></td>
-    </tr>
-    <tr>
-      <td>94% relative date normalization accuracy</td>
-      <td><code>date_normalizer</code> scores 0.0% on relative expressions; <code>TemporalReasoner</code> semantic anchoring is inactive without <code>sentence-transformers</code>.</td>
-      <td><span class="badge-warn">NOT ACTIVE</span></td>
-    </tr>
-    <tr>
-      <td>4.2 s inference on 5,000-word document</td>
-      <td>No 5,000-word RoBERTa benchmark exists; deterministic <code>DatasetIngestor</code> ingests 1,000 CSV rows in {di["bulk_1000_rows_seconds"]:.4f} s.</td>
-      <td><span class="badge-warn">UNVERIFIED</span></td>
-    </tr>
-    <tr>
-      <td>RabbitMQ + GCP Cloud Run + Neo4j + FAISS</td>
-      <td>Backend runs single-process FastAPI + <code>InMemoryTTLCache</code> (optional Redis); <code>custom frontend/app</code> targets Cloudflare Workers + D1.</td>
-      <td><span class="badge-warn">DIVERGED</span></td>
-    </tr>
+    {honesty_rows}
   </tbody>
 </table>
 
@@ -613,6 +616,11 @@ def build_html(snap: Dict[str, Any]) -> str:
 
 <h3>Libraries &amp; Exact Purpose Inventory</h3>
 <table>
+  <colgroup>
+    <col style="width: 16%;" />
+    <col style="width: 42%;" />
+    <col style="width: 42%;" />
+  </colgroup>
   <thead>
     <tr><th>Layer</th><th>Libraries &amp; Versions</th><th>Exact Purpose in ChronoMind</th></tr>
   </thead>

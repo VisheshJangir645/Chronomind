@@ -14,6 +14,30 @@ YEAR_3DIGIT_CTX_RE = re.compile(
 ISO_DATE_RE = re.compile(r'^(-?\d{1,4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?$')
 CENTURY_RE = re.compile(r'(early|mid|late)?\-?\s*(\d{1,2})(?:st|nd|rd|th)?\s*century', re.IGNORECASE)
 
+NUMBER_WORDS = {
+    "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
+    "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
+}
+
+SEASON_MONTHS = {
+    "spring": "03",
+    "summer": "06",
+    "autumn": "09",
+    "fall": "09",
+    "winter": "12",
+}
+
+REL_OFFSET_RE = re.compile(
+    r'\b(\d+|' + "|".join(NUMBER_WORDS.keys()) + r')\s+years?\s+(later|after|earlier|before|ago)\b',
+    re.IGNORECASE,
+)
+REL_NEXT_YEAR_RE = re.compile(
+    r'\b(?:the\s+)?(following|next|subsequent|previous|prior|preceding|same)\s+(year|spring|summer|autumn|fall|winter)\b',
+    re.IGNORECASE,
+)
+
 MONTHS = {
     'January': '01', 'February': '02', 'March': '03', 'April': '04',
     'May': '05', 'June': '06', 'July': '07', 'August': '08',
@@ -74,10 +98,53 @@ def extract_full_date(text: str, year_str: str, is_bce: bool = False) -> str:
     return f"{prefix}-01-01"
 
 
-def normalize_date_string(raw_value: str) -> Tuple[str, Optional[int]]:
+def _format_year_month(year_val: int, month: str = "01") -> str:
+    prefix = f"-{abs(year_val):04d}" if year_val < 0 else f"{year_val:04d}"
+    return f"{prefix}-{month}-01"
+
+
+def resolve_relative_date(text: str, anchor_year: Optional[int]) -> Optional[Tuple[str, int]]:
+    """Deterministically resolve relative temporal phrases against an anchor year."""
+    if anchor_year is None:
+        return None
+
+    m_offset = REL_OFFSET_RE.search(text)
+    if m_offset:
+        raw_num = m_offset.group(1).lower()
+        delta = int(raw_num) if raw_num.isdigit() else NUMBER_WORDS.get(raw_num, 0)
+        direction = m_offset.group(2).lower()
+        signed_delta = -delta if direction in ("earlier", "before", "ago") else delta
+        resolved_year = anchor_year + signed_delta
+        if resolved_year == 0:
+            resolved_year = 1 if signed_delta >= 0 else -1
+        return _format_year_month(resolved_year), resolved_year
+
+    m_next = REL_NEXT_YEAR_RE.search(text)
+    if m_next:
+        modifier = m_next.group(1).lower()
+        unit = m_next.group(2).lower()
+        if modifier in ("following", "next", "subsequent"):
+            delta = 1
+        elif modifier in ("previous", "prior", "preceding"):
+            delta = -1
+        else:
+            delta = 0
+        resolved_year = anchor_year + delta
+        if resolved_year == 0:
+            resolved_year = 1 if delta >= 0 else -1
+        month = SEASON_MONTHS.get(unit, "01")
+        return _format_year_month(resolved_year, month), resolved_year
+
+    return None
+
+
+def normalize_date_string(
+    raw_value: str,
+    anchor_year: Optional[int] = None,
+) -> Tuple[str, Optional[int]]:
     """
-    Normalize heterogeneous date strings (ISO, Month DD YYYY, BCE/CE, centuries, epochs)
-    into (ISO-like sortable date string, integer year or None).
+    Normalize heterogeneous date strings (ISO, Month DD YYYY, BCE/CE, centuries, epochs,
+    and context-anchored relative expressions) into (ISO-like sortable date string, integer year or None).
     """
     if not raw_value or not str(raw_value).strip():
         return "Unknown", None
@@ -119,6 +186,11 @@ def normalize_date_string(raw_value: str) -> Tuple[str, Optional[int]]:
     for keyword, (iso_start, year_int) in EPOCH_START_YEARS.items():
         if keyword in lower:
             return iso_start, year_int
+
+    # 4.5 Context-anchored relative date (e.g. "three years later", "the following spring")
+    rel_resolved = resolve_relative_date(text, anchor_year)
+    if rel_resolved is not None:
+        return rel_resolved
 
     # 5. python-dateutil for natural dates (e.g., "July 4, 1776", "18 Jun 1815")
     try:

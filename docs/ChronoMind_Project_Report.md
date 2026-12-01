@@ -58,26 +58,27 @@ I am also grateful to my fellow students and peers who provided constructive fee
 ## Section A: Project Overview
 
 ### Q1. Type of AI System Developed
-☐ Rule-based  
-☑ Retrieval-based (Uses FAISS Vector Search and MediaWiki API)  
-☑ Generative (LLM-based) (Uses FLAN-T5 for semantic event extraction)  
-☑ Hybrid (Combines Retrieval-Augmented Generation, Graph DB, and NLP Extraction)  
+☑ Rule-based & Deterministic NLP (`WikiRetriever` 5-stage pipeline, `DateNormalizer`, `DatasetIngestor`)  
+☑ Retrieval-based (Multi-source `SourceAggregator` across Wikipedia, Wikidata, Library of Congress, and OpenAlex)  
+☐ Generative (LLM-based) (Optional legacy `FLAN-T5` in `requirements-ml.txt`, inactive in default runtime)  
+☑ Hybrid (Combines multi-source archival retrieval, deterministic temporal reasoning, and corroboration scoring)  
 
-**Explanation:** ChronoMind implements a highly advanced Hybrid AI system. It combines a 5-Stage Intelligence Pipeline utilizing the MediaWiki API for data retrieval, HuggingFace transformers (FLAN-T5) for semantic information extraction, dense vector search (Bi-Encoders with FAISS) for broad retrieval, and Cross-Encoders for precision re-ranking. It also constructs a Semantic Knowledge Graph using Neo4j.
+**Explanation:** ChronoMind implements a deterministic multi-source historical corroboration engine. It combines `SourceAggregator` (concurrently querying Wikipedia, Wikidata, Library of Congress, and OpenAlex), a 5-stage `WikiRetriever` pipeline, context-anchored `DateNormalizer`, and a schema-agnostic `DatasetIngestor` with real-time NDJSON streaming. Optional ML dependencies (`FLAN-T5`, `SentenceTransformers`, `FAISS`, `Neo4j`) are isolated in `requirements-ml.txt` and inactive in the default runtime; see [metrics/ChronoMind_Metrics_Report.pdf](../metrics/ChronoMind_Metrics_Report.pdf) for verified runtime metrics.
 
 ### Q2. Platform Used for Deployment
-☑ Web Application (React/Vite frontend with a FastAPI backend)  
+☑ Web Application (TanStack Start + React 19 on Cloudflare Workers/D1 + Vite/React 18 SPA + FastAPI backend)  
 ☐ Mobile Application  
 ☐ Desktop Application  
 ☐ Messaging Platform  
 ☐ Cloud API only (no UI)  
 
-**Explanation:** The application consists of a decoupled architecture: a robust Python FastAPI backend and a visually rich Single Page Application (SPA) frontend built with React and Vite. The backend is containerized for cloud deployment.
+**Explanation:** The production frontend (`custom frontend/app/`) runs on **Cloudflare Workers** (`https://web.chronomind.workers.dev`) with **Cloudflare D1** persistence, backed by a Python **FastAPI** service on Render (`https://chronomind-backend.onrender.com`). A standalone React 18 + Vite SPA also resides in `timeline_frontend/`.
 
 ### Q3. Deployment Link / Access Details
 
-**Deployment URL:** https://chronomind-backend.onrender.com/api/v1/query (Backend API)  
-**GitHub Repository:** [Insert GitHub Link]
+**Frontend Studio URL:** https://web.chronomind.workers.dev  
+**Backend API URL:** https://chronomind-backend.onrender.com/api/v1/query  
+**Metrics Report:** [metrics/REPORT.md](../metrics/REPORT.md) | [metrics/ChronoMind_Metrics_Report.pdf](../metrics/ChronoMind_Metrics_Report.pdf)
 
 ---
 
@@ -93,12 +94,12 @@ I am also grateful to my fellow students and peers who provided constructive fee
 **Explanation:** ChronoMind relies on the MediaWiki REST API to dynamically fetch historical data based on user queries. Simultaneously, it serves its own intelligent endpoints using a FastAPI backend which runs local open-source HuggingFace models for NLP processing.
 
 ### Q5. Model Name Used
-**Model Names:** 
-1. `google/flan-t5-base` (For semantic extraction)
-2. `all-MiniLM-L6-v2` (Bi-Encoder for FAISS Vector Embeddings)
-3. `cross-encoder/ms-marco-MiniLM-L-6-v2` (Cross-Encoder for precision Re-ranking)
+**Active Deterministic Engines & Optional ML Prototypes:** 
+1. `SourceAggregator` + `WikiRetriever` (Active deterministic multi-source retrieval & 5-stage extraction)
+2. `DatasetIngestor` + `DateNormalizer` (Active schema-agnostic DB/CSV/JSON ingestion & context-anchored ISO normalization)
+3. `google/flan-t5-base` & `all-MiniLM-L6-v2` (Optional legacy prototypes in `requirements-ml.txt`, inactive in default runtime)
 
-**Explanation:** The system uses `google/flan-t5-base` to intelligently extract structured event JSON (date, actor, location) from unstructured text. It then uses SentenceTransformers (`MiniLM` variants) to handle a two-stage Retrieval-Augmented Generation (RAG) pipeline for scoring and ranking historical relevancy.
+**Explanation:** The active runtime uses deterministic retrieval, regex/heuristic extraction, and multi-source corroboration with zero heavy ML model startup overhead. When `requirements-ml.txt` is installed, `/api/v1/extract` can optionally invoke `FLAN-T5` and `MiniLM` embeddings.
 
 ### Q6. Model Version
 **Model Version:** Latest stable variants pulled from HuggingFace Hub.
@@ -110,25 +111,23 @@ I am also grateful to my fellow students and peers who provided constructive fee
 ## Section C: Context & Data Handling
 
 ### Q7. Contextual Memory Usage
-☑ No memory (Stateless Query-Driven system)  
-☐ Session-based memory  
-☑ Long-term memory (Database/Vector Store) (Uses FAISS & Neo4j)  
-☐ Hybrid memory approach  
+☑ In-memory / Redis TTL Cache (FastAPI `InMemoryTTLCache` or optional Redis for query/dataset caching)  
+☑ Persistent Studio Storage (Cloudflare D1 SQLite for saved timelines, projects, and user state)  
+☐ Graph / Vector Store (FAISS & Neo4j are not active in the default runtime)  
 
 **Explanation:** 
-*   **Stateless Execution:** Each user query to the FastAPI backend is stateless and independent.
-*   **Long-term Memory Storage:** Extracted events are permanently embedded into a FAISS Vector Database for O(log N) similarity search, and causally linked inside a Neo4j Knowledge Graph.
+*   **Query & Dataset Caching:** Backend queries and uploaded datasets are cached with TTL eviction in `InMemoryTTLCache` (or Redis when `REDIS_URL` is configured).
+*   **Studio Persistence:** Saved chronologies and projects in `custom frontend/app/` are persisted in Cloudflare D1 SQLite.
 
 ### Q8. Flow of Data in the System
 **Data Flow Explanation:**
-*   **Step 1:** User inputs a historical query in the React frontend and clicks "Generate".
-*   **Step 2:** Frontend sends an Axios POST request to `/api/v1/query` on the FastAPI backend.
-*   **Step 3:** `WikiRetriever` searches Wikipedia for the topic, cleans the raw text of academic noise, and performs candidate extraction.
-*   **Step 4:** The `MasterPipeline` kicks in. Text chunks are passed to the `TimelineExtractor` which uses the `FLAN-T5` model (or a robust regex fallback) to extract structured events.
-*   **Step 5:** `TemporalReasoner` resolves colloquial dates (e.g., "late 19th century") into strict ISO-8601 bounds.
-*   **Step 6:** The `RAGService` indexes these events. A Bi-Encoder fetches the top 100 relevant candidates, and a Cross-Encoder trims this to the top 10 most historically pertinent events.
-*   **Step 7:** Events are optionally inserted into the Neo4j Knowledge Graph.
-*   **Step 8:** The structured timeline JSON is returned to the frontend where Framer Motion animates the interactive timeline layout.
+*   **Step 1:** User enters a historical query or uploads a `.csv`, `.tsv`, `.json`, or `.jsonl` dataset in `custom frontend/app/` (`https://web.chronomind.workers.dev`).
+*   **Step 2:** For queries, the Cloudflare Worker calls `POST /api/v1/query` on FastAPI; for dataset uploads, it streams `POST /api/v1/dataset/stream` (`application/x-ndjson`) for real-time progress.
+*   **Step 3:** `SourceAggregator` concurrently queries `Wikipedia`, `Wikidata`, `Library of Congress`, and `OpenAlex`, while `WikiRetriever` runs its 5-stage extraction pipeline.
+*   **Step 4:** For uploaded databases, `DatasetIngestor` flattens arbitrary nested records, infers schema mappings dynamically, and passes sequential `anchor_year` values to `DateNormalizer`.
+*   **Step 5:** `SourceAggregator` clusters duplicate events across providers, flags date conflicts (`conflict_flag`), and computes bounded `ConfidenceMetrics`.
+*   **Step 6:** The structured `TimelineResponse` is cached in `InMemoryTTLCache` (or Redis) and persisted in Cloudflare D1 SQLite.
+*   **Step 7:** The Studio UI renders the selected Format (`Timeline`, `Entities`, `Relationships`, `Evidence`) and Hook (`Trace`, `Compare`, `Causal chain`, `Verify`).
 
 ---
 
@@ -162,14 +161,12 @@ I am also grateful to my fellow students and peers who provided constructive fee
 ### Q11. Technology Stack Used
 | Layer | Technology / Tool |
 | :--- | :--- |
-| **Frontend** | HTML5, CSS3, React 18, Vite |
-| **UI/UX Frameworks** | Tailwind CSS, Framer Motion, Lucide React icons |
-| **Backend** | Python 3.11, FastAPI, Uvicorn |
-| **Machine Learning** | HuggingFace Transformers, SentenceTransformers, PyTorch |
-| **Vector Search** | FAISS (Facebook AI Similarity Search) |
-| **Database** | Neo4j (Graph Database) |
-| **Data Parsing** | Pydantic (Schema Validation) |
-| **Cloud / Hosting** | Backend hosted on Render (Containerized via Docker) |
+| **Production Frontend** | TanStack Start, React 19, TypeScript, Tailwind CSS, SVG Relationship Map (`custom frontend/app/`) |
+| **Legacy / Alt Frontend** | React 18, Vite 8, Tailwind CSS, Framer Motion, Lucide React (`timeline_frontend/`) |
+| **Backend** | Python, FastAPI, Uvicorn, Pydantic v2, `httpx`, `python-dateutil` |
+| **Caching & Persistence** | `InMemoryTTLCache` (optional Redis) on backend; Cloudflare D1 SQLite on Workers |
+| **Optional ML (`requirements-ml.txt`)** | HuggingFace Transformers (`FLAN-T5`), SentenceTransformers (`all-MiniLM-L6-v2`), FAISS, Neo4j (inactive by default) |
+| **Cloud / Hosting** | Cloudflare Workers (`web.chronomind.workers.dev`) + Render (`chronomind-backend.onrender.com`) |
 
 ---
 

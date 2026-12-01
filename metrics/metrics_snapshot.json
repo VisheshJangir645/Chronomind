@@ -1,11 +1,16 @@
 {
-  "generated_at_utc": "2026-12-01T11:44:30.907980+00:00",
+  "generated_at_utc": "2026-12-01T12:08:08.754693+00:00",
   "git": {
-    "total_commits": 28,
+    "total_commits": 29,
     "first_commit_date": "2026-04-11T12:03:50+05:30",
-    "latest_commit_date": "2026-12-01T16:10:03+05:30",
-    "latest_commit_subject": "Refactor Studio frontend, harden rate limiting, improve entity/confidence logic, and update docs",
+    "latest_commit_date": "2026-12-01T17:14:45+05:30",
+    "latest_commit_subject": "Remove unused Studio scaffold components and dead ConfidenceScorer method",
     "commits": [
+      {
+        "sha": "a23cf80",
+        "date": "2026-12-01T17:14:45+05:30",
+        "subject": "Remove unused Studio scaffold components and dead ConfidenceScorer method"
+      },
       {
         "sha": "dc0e19c",
         "date": "2026-12-01T16:10:03+05:30",
@@ -152,13 +157,13 @@
     "groups": {
       "backend_app": {
         "files": 23,
-        "total_lines": 2827,
-        "non_empty_lines": 2390
+        "total_lines": 2904,
+        "non_empty_lines": 2456
       },
       "backend_tests": {
         "files": 5,
-        "total_lines": 1167,
-        "non_empty_lines": 977
+        "total_lines": 1171,
+        "non_empty_lines": 981
       },
       "frontend_src": {
         "files": 8,
@@ -192,12 +197,12 @@
       },
       "docs": {
         "files": 2,
-        "total_lines": 325,
-        "non_empty_lines": 241
+        "total_lines": 318,
+        "non_empty_lines": 235
       }
     },
     "total_tracked_source_and_doc_files": 147,
-    "total_tracked_lines": 18414,
+    "total_tracked_lines": 18488,
     "runtime_packages": {
       "fastapi": true,
       "httpx": true,
@@ -218,88 +223,88 @@
       "passed": 41,
       "failed": 0,
       "skipped": 0,
-      "duration_seconds": 2.592
+      "duration_seconds": 2.371
     },
     "backend_line_coverage": {
       "method": "python_stdlib_trace",
-      "total_executable_lines": 2162,
-      "total_executed_lines": 1594,
-      "overall_coverage_pct": 73.7,
+      "total_executable_lines": 2226,
+      "total_executed_lines": 1074,
+      "overall_coverage_pct": 48.2,
       "modules": {
         "app/core/config.py": {
           "executable_lines": 26,
-          "executed_lines": 25,
-          "coverage_pct": 96.2
+          "executed_lines": 5,
+          "coverage_pct": 19.2
         },
         "app/core/middleware.py": {
           "executable_lines": 93,
-          "executed_lines": 54,
-          "coverage_pct": 58.1
+          "executed_lines": 29,
+          "coverage_pct": 31.2
         },
         "app/main.py": {
           "executable_lines": 246,
-          "executed_lines": 77,
-          "coverage_pct": 31.3
+          "executed_lines": 0,
+          "coverage_pct": 0.0
         },
         "app/schemas.py": {
           "executable_lines": 61,
-          "executed_lines": 60,
-          "coverage_pct": 98.4
+          "executed_lines": 2,
+          "coverage_pct": 3.3
         },
         "app/services/cache.py": {
           "executable_lines": 80,
-          "executed_lines": 61,
-          "coverage_pct": 76.2
+          "executed_lines": 25,
+          "coverage_pct": 31.2
         },
         "app/services/confidence.py": {
           "executable_lines": 37,
-          "executed_lines": 34,
-          "coverage_pct": 91.9
+          "executed_lines": 27,
+          "coverage_pct": 73.0
         },
         "app/services/dataset_ingestor.py": {
-          "executable_lines": 373,
-          "executed_lines": 298,
-          "coverage_pct": 79.9
+          "executable_lines": 378,
+          "executed_lines": 247,
+          "coverage_pct": 65.3
         },
         "app/services/date_normalizer.py": {
-          "executable_lines": 108,
-          "executed_lines": 102,
-          "coverage_pct": 94.4
+          "executable_lines": 167,
+          "executed_lines": 99,
+          "coverage_pct": 59.3
         },
         "app/services/embeddings.py": {
           "executable_lines": 36,
-          "executed_lines": 25,
-          "coverage_pct": 69.4
+          "executed_lines": 5,
+          "coverage_pct": 13.9
         },
         "app/services/extractor.py": {
           "executable_lines": 113,
-          "executed_lines": 71,
-          "coverage_pct": 62.8
+          "executed_lines": 38,
+          "coverage_pct": 33.6
         },
         "app/services/pipeline.py": {
           "executable_lines": 75,
-          "executed_lines": 63,
-          "coverage_pct": 84.0
+          "executed_lines": 49,
+          "coverage_pct": 65.3
         },
         "app/services/source_aggregator.py": {
           "executable_lines": 243,
-          "executed_lines": 219,
-          "coverage_pct": 90.1
+          "executed_lines": 175,
+          "coverage_pct": 72.0
         },
         "app/services/sources/base.py": {
           "executable_lines": 35,
-          "executed_lines": 35,
-          "coverage_pct": 100.0
+          "executed_lines": 0,
+          "coverage_pct": 0.0
         },
         "app/services/sources/loc_provider.py": {
           "executable_lines": 63,
-          "executed_lines": 51,
-          "coverage_pct": 81.0
+          "executed_lines": 40,
+          "coverage_pct": 63.5
         },
         "app/services/sources/openalex_provider.py": {
           "executable_lines": 30,
-          "executed_lines": 26,
-          "coverage_pct": 86.7
+          "executed_lines": 16,
+          "coverage_pct": 53.3
         },
         "app/services/sources/wikidata_provider.py": {
           "executable_lines": 62,
@@ -308,18 +313,18 @@
         },
         "app/services/sources/wikipedia_provider.py": {
           "executable_lines": 33,
-          "executed_lines": 31,
-          "coverage_pct": 93.9
+          "executed_lines": 24,
+          "coverage_pct": 72.7
         },
         "app/services/temporal.py": {
           "executable_lines": 72,
-          "executed_lines": 51,
-          "coverage_pct": 70.8
+          "executed_lines": 38,
+          "coverage_pct": 52.8
         },
         "app/services/wiki_retriever.py": {
           "executable_lines": 376,
-          "executed_lines": 249,
-          "coverage_pct": 66.2
+          "executed_lines": 193,
+          "coverage_pct": 51.3
         }
       }
     },
@@ -328,7 +333,7 @@
       "total": 4,
       "passed": 4,
       "failed": 0,
-      "duration_seconds": 0.126
+      "duration_seconds": 0.113
     },
     "custom_frontend_bun_test": {
       "exit_code": 0,
@@ -336,7 +341,7 @@
       "failed": 0,
       "expect_calls": 117,
       "test_files": 9,
-      "duration_seconds": 0.173
+      "duration_seconds": 0.161
     }
   },
   "accuracy_and_pipelines": {
@@ -348,6 +353,7 @@
       "parseable_accuracy_pct": 100.0,
       "relative_date_cases": 2,
       "relative_date_resolution_pct": 0.0,
+      "anchored_relative_date_resolution_pct": 100.0,
       "bce_ce_chronological_sort_correct": true
     },
     "temporal_reasoner": {
@@ -405,8 +411,8 @@
       "schema_agnostic_min_year": 1,
       "schema_agnostic_max_year": 1,
       "bulk_1000_rows_ingested": 1000,
-      "bulk_1000_rows_seconds": 0.0183,
-      "throughput_rows_per_second": 54654.4
+      "bulk_1000_rows_seconds": 0.0181,
+      "throughput_rows_per_second": 55350.5
     },
     "legacy_pipeline": {
       "ml_t5_active": false,
@@ -451,40 +457,47 @@
     "endpoint_latencies_ms": {
       "GET /health": {
         "iterations": 10,
-        "mean_ms": 3.17,
-        "p50_ms": 2.89,
-        "p95_ms": 5.33
+        "mean_ms": 2.16,
+        "p50_ms": 1.82,
+        "p95_ms": 4.75
       },
       "GET /ready": {
         "iterations": 10,
-        "mean_ms": 3.11,
-        "p50_ms": 2.84,
-        "p95_ms": 5.07
+        "mean_ms": 1.76,
+        "p50_ms": 1.66,
+        "p95_ms": 2.55
       },
       "POST /api/v1/query (mocked Aggregator)": {
         "iterations": 10,
-        "mean_ms": 3.61,
-        "p50_ms": 3.44,
-        "p95_ms": 5.01
+        "mean_ms": 2.04,
+        "p50_ms": 1.9,
+        "p95_ms": 2.82
       },
       "POST /api/v1/dataset": {
         "iterations": 10,
-        "mean_ms": 3.8,
-        "p50_ms": 3.53,
-        "p95_ms": 6.16
+        "mean_ms": 2.56,
+        "p50_ms": 2.4,
+        "p95_ms": 3.37
       },
       "GET /api/v1/timelines/{id}": {
         "iterations": 10,
-        "mean_ms": 3.0,
-        "p50_ms": 2.83,
-        "p95_ms": 3.73
+        "mean_ms": 1.95,
+        "p50_ms": 1.84,
+        "p95_ms": 2.87
       },
       "POST /api/v1/extract (legacy)": {
         "iterations": 10,
-        "mean_ms": 3.88,
-        "p50_ms": 3.78,
-        "p95_ms": 4.4
+        "mean_ms": 2.24,
+        "p50_ms": 2.19,
+        "p95_ms": 3.53
       }
+    },
+    "document_5000_word_benchmark": {
+      "word_count": 6800,
+      "wiki_retriever_ms": 138.37,
+      "wiki_retriever_events": 3,
+      "master_pipeline_ms": 55.65,
+      "master_pipeline_events": 500
     }
   },
   "frontend_build": {
@@ -645,5 +658,31 @@
         "zod": "^4.4.3"
       }
     }
-  }
+  },
+  "honesty_audit": [
+    {
+      "id": "ner_architecture",
+      "claim": "Multi-source deterministic retrieval & corroboration (optional ML prototype)",
+      "actual_state": "SourceAggregator active across 4 providers; transformers installed=False.",
+      "status": "VERIFIED"
+    },
+    {
+      "id": "relative_dates",
+      "claim": "Deterministic context-anchored relative date normalization",
+      "actual_state": "Context-anchored relative=100.0% (unanchored=0.0%); parseable exact=100.0%.",
+      "status": "VERIFIED"
+    },
+    {
+      "id": "doc_5000_latency",
+      "claim": "Sub-second deterministic processing on ~5,000-word documents & 1,000-row datasets",
+      "actual_state": "Measured 6800-word benchmark: WikiRetriever=138.37 ms, MasterPipeline=55.65 ms; DatasetIngestor 1,000 rows=0.0181 s.",
+      "status": "VERIFIED"
+    },
+    {
+      "id": "infra_stack",
+      "claim": "FastAPI + InMemoryTTLCache/Redis + TanStack Start on Cloudflare Workers & D1",
+      "actual_state": "FastAPI=True, redis_configured=False; Wrangler + 3 D1 migrations verified.",
+      "status": "VERIFIED"
+    }
+  ]
 }

@@ -58,6 +58,10 @@ def test_normalize_date_string_all_formats():
     assert normalize_date_string("mid 20th century") == ("1934-01-01", 1934)
     assert normalize_date_string("late 18th century") == ("1767-01-01", 1767)
     assert normalize_date_string("during Mughal rule") == ("1526-04-20", 1526)
+    assert normalize_date_string("three years later", anchor_year=1914) == ("1917-01-01", 1917)
+    assert normalize_date_string("the following spring", anchor_year=1789) == ("1790-03-01", 1790)
+    assert normalize_date_string("2 years earlier", anchor_year=-44) == ("-0046-01-01", -46)
+    assert normalize_date_string("three years later") == ("Unknown", None)
     assert normalize_date_string("") == ("Unknown", None)
     assert normalize_date_string("no date here") == ("Unknown", None)
 
