@@ -129,6 +129,33 @@ def build_html(snap: Dict[str, Any]) -> str:
     wr_eb = acc["wiki_retriever"]["extraction_benchmark"]
     di = acc["dataset_ingestor"]
     lp = acc["legacy_pipeline"]
+    tech = snap["technical_specifications"]
+    rs = tech["runtime_settings"]
+    cs = tech["confidence_scoring"]
+    mh = tech["models_and_heuristics"]
+    libs = tech["libraries"]
+
+    conf_samples_rows = "\n".join(
+        f"<tr><td><code>{html.escape(label)}</code></td>"
+        f"<td class='num'>{s['model_probability']:.3f}</td>"
+        f"<td class='num'>{s['source_agreement']:.3f}</td>"
+        f"<td class='num'>{s['temporal_consistency']:.3f}</td>"
+        f"<td class='num'><strong>{s['overall_score']:.3f}</strong></td></tr>"
+        for label, s in cs["samples"].items()
+    )
+
+    lib_purpose_map = [
+        ("Backend Core", ", ".join(libs["backend_core"]), "FastAPI REST API, Pydantic v2 validation, async httpx multi-source fetching, Uvicorn ASGI, python-dateutil parsing, multipart CSV/TSV/JSON uploads"),
+        ("Backend Optional ML", ", ".join(libs["backend_optional_ml"]), "Optional legacy /api/v1/extract NLP: FLAN-T5 Seq2Seq, SBERT 384-d embeddings, FAISS vector search, spaCy NER, Neo4j graph (inactive in default runtime)"),
+        ("Timeline Frontend", ", ".join(f"{k} ({v})" for k, v in libs["timeline_frontend_deps"].items()), "React 18 + Vite 8 SPA, Axios API client, Framer Motion animations, Lucide icons, Tailwind class utilities"),
+        ("Cloudflare Studio App", "@tanstack/react-start, @tanstack/react-router, @tanstack/react-query, react 19, @cloudflare/workers-types, zod", "SSR/Workers full-stack studio, D1 SQLite persistence, SVG relationship map, typed server functions, schema validation"),
+    ]
+    lib_rows = "\n".join(
+        f"<tr><td><strong>{html.escape(layer)}</strong></td>"
+        f"<td><code>{html.escape(pkgs)}</code></td>"
+        f"<td>{html.escape(purpose)}</td></tr>"
+        for layer, pkgs, purpose in lib_purpose_map
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -547,6 +574,63 @@ def build_html(snap: Dict[str, Any]) -> str:
     </tr>
   </tbody>
 </table>
+
+<div class="page-break"></div>
+<h2>7. Technical Architecture: Parameters, Models &amp; Libraries</h2>
+
+<div class="two-col">
+  <div class="box">
+    <h3>Runtime Parameters &amp; Guardrails</h3>
+    <ul>
+      <li><strong>Cache TTLs:</strong> Query <code>{rs["cache_ttl_seconds"]}s</code>, Dataset <code>{rs["dataset_cache_ttl_seconds"]}s</code>, Max entries <code>{rs["max_cache_entries"]}</code></li>
+      <li><strong>Upload Guardrails:</strong> Max size <code>{_fmt_bytes(rs["max_upload_bytes"])}</code>, Max rows <code>{_fmt_int(rs["max_dataset_rows"])}</code></li>
+      <li><strong>Rate Limiter:</strong> <code>{rs["rate_limit_requests"]}</code> req / <code>{rs["rate_limit_window_seconds"]}s</code> per IP (XFF trust: <code>{rs["trust_x_forwarded_for"]}</code>)</li>
+      <li><strong><code>WikiRetriever</code>:</strong> {mh["wiki_retriever"]["action_verbs_count"]} action verbs, {mh["wiki_retriever"]["causal_keywords_count"]} causal patterns, {mh["wiki_retriever"]["noise_regexes_count"]} noise regexes, threshold <code>{mh["wiki_retriever"]["relevance_threshold"]}</code>, bounds <code>{mh["wiki_retriever"]["sentence_length_bounds"][0]}&ndash;{mh["wiki_retriever"]["sentence_length_bounds"][1]}</code> chars, cap <code>{mh["wiki_retriever"]["per_year_cap"]}/yr</code> (max <code>{mh["wiki_retriever"]["max_events"]}</code>), HTTP timeout <code>{mh["wiki_retriever"]["http_timeout_seconds"]}s</code></li>
+      <li><strong><code>SourceAggregator</code>:</strong> Year tolerance <code>&plusmn;{mh["source_aggregator"]["year_tolerance"]}</code>, title ratio <code>&ge;{mh["source_aggregator"]["title_similarity_threshold"]}</code>, token overlap <code>&ge;{mh["source_aggregator"]["token_overlap_threshold"]}</code></li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>Models &amp; Confidence Score Mechanics</h3>
+    <ul>
+      <li><strong>Legacy Seq2Seq:</strong> <code>{html.escape(mh["legacy_ml_models"]["seq2seq_extractor_model"])}</code> (active: <code>{mh["legacy_ml_models"]["seq2seq_active"]}</code>; {mh["legacy_ml_models"]["context_db_years"]} curated year contexts)</li>
+      <li><strong>Dense Embedder:</strong> <code>{html.escape(mh["legacy_ml_models"]["sbert_model"])}</code> ({mh["legacy_ml_models"]["sbert_dimension"]}-dim, active: <code>{mh["legacy_ml_models"]["sbert_active"]}</code>; {mh["legacy_ml_models"]["temporal_epoch_cache_size"]} epoch spans)</li>
+      <li><strong>Confidence Formula:</strong> <code>{cs["weights"]["model_probability"]}&times;prob + {cs["weights"]["source_agreement"]}&times;agree + {cs["weights"]["temporal_consistency"]}&times;temp</code></li>
+      <li><strong>Source Agreement:</strong> <code>{html.escape(cs["source_agreement_formula"])}</code>; Conflict penalty: <code>-{cs["conflict_penalty"]}</code> (floor <code>{cs["conflict_floor"]}</code>)</li>
+      <li><strong>Wiki Probability:</strong> <code>{html.escape(cs["wikipedia_prob_formula"])}</code></li>
+    </ul>
+  </div>
+</div>
+
+<h3>Confidence Score Breakdown (Live Computed Samples at <code>model_probability = 0.85</code>)</h3>
+<table>
+  <thead>
+    <tr><th>Scenario</th><th class="num">Model Prob</th><th class="num">Source Agree</th><th class="num">Temporal</th><th class="num">Overall Score</th></tr>
+  </thead>
+  <tbody>
+    {conf_samples_rows}
+  </tbody>
+</table>
+
+<h3>Libraries &amp; Exact Purpose Inventory</h3>
+<table>
+  <thead>
+    <tr><th>Layer</th><th>Libraries &amp; Versions</th><th>Exact Purpose in ChronoMind</th></tr>
+  </thead>
+  <tbody>
+    {lib_rows}
+  </tbody>
+</table>
+
+<h2>8. Instructions to Check, Reproduce &amp; Verify All Metrics</h2>
+<div class="box">
+  <ul>
+    <li><strong>1. Re-collect all metrics from live code &amp; benchmarks:</strong> <code>python metrics/collect_metrics.py</code> (writes <code>metrics/metrics_snapshot.json</code>)</li>
+    <li><strong>2. Regenerate this PDF report:</strong> <code>python metrics/generate_pdf.py</code> (renders <code>metrics/ChronoMind_Metrics_Report.pdf</code>)</li>
+    <li><strong>3. Run all backend + metrics proof tests:</strong> <code>pytest timeline_backend/tests metrics/tests -v</code></li>
+    <li><strong>4. Run frontend utility + build proof tests:</strong> <code>node --test timeline_frontend/tests/fetchEventDetails.test.mjs metrics/tests/test_metrics_frontend.mjs</code></li>
+    <li><strong>5. Run Cloudflare Studio app tests:</strong> <code>cd "custom frontend/app" &amp;&amp; bun run test</code></li>
+  </ul>
+</div>
 
 <div class="footer-note">
   Generated from <code>metrics/metrics_snapshot.json</code> &bull; Verified by <code>pytest timeline_backend/tests metrics/tests</code>, <code>node --test</code>, and <code>bun run test</code>

@@ -725,6 +725,101 @@ def collect_custom_frontend_metrics() -> Dict[str, Any]:
     }
 
 
+def collect_technical_specifications() -> Dict[str, Any]:
+    from app.core.config import settings
+    from app.services.confidence import ConfidenceScorer
+    from app.services.embeddings import model_store
+    from app.services.extractor import CONTEXT_DB, TimelineExtractor
+    from app.services.source_aggregator import _compute_confidence
+    from app.services.temporal import TemporalReasoner
+    from app.services.wiki_retriever import ACTION_VERBS, CAUSAL_KEYWORDS, NOISE_REGEXES
+
+    scorer = ConfidenceScorer()
+    extractor = TimelineExtractor()
+    reasoner = TemporalReasoner()
+
+    # Exact confidence score samples computed live
+    conf_single = _compute_confidence(0.85, ["Wikipedia"], "1815-06-18", False)
+    conf_corroborated = _compute_confidence(0.85, ["Wikipedia", "Wikidata"], "1789-07-14", False)
+    conf_conflicted = _compute_confidence(0.85, ["Wikipedia", "Library of Congress"], "1793-01-21", True)
+    conf_coarse_date = _compute_confidence(0.85, ["Wikipedia"], "1789-01-01", False)
+
+    req_core = [
+        ln.strip()
+        for ln in (BACKEND_DIR / "requirements.txt").read_text(encoding="utf-8").splitlines()
+        if ln.strip() and not ln.strip().startswith("#")
+    ]
+    req_ml = [
+        ln.strip()
+        for ln in (BACKEND_DIR / "requirements-ml.txt").read_text(encoding="utf-8").splitlines()
+        if ln.strip() and not ln.strip().startswith(("#", "-", " "))
+    ]
+    fe_pkg = json.loads((FRONTEND_DIR / "package.json").read_text(encoding="utf-8"))
+    cf_pkg = json.loads((CUSTOM_FRONTEND_DIR / "package.json").read_text(encoding="utf-8"))
+
+    return {
+        "runtime_settings": {
+            "cache_ttl_seconds": settings.cache_ttl_seconds,
+            "dataset_cache_ttl_seconds": settings.dataset_cache_ttl_seconds,
+            "max_cache_entries": settings.max_cache_entries,
+            "max_upload_bytes": settings.max_upload_bytes,
+            "max_dataset_rows": settings.max_dataset_rows,
+            "rate_limit_requests": settings.rate_limit_requests,
+            "rate_limit_window_seconds": settings.rate_limit_window_seconds,
+            "trust_x_forwarded_for": settings.trust_x_forwarded_for,
+            "redis_configured": settings.redis_url is not None,
+        },
+        "confidence_scoring": {
+            "weights": scorer.weights,
+            "source_agreement_formula": "1.0 - 1.0 / (unique_sources + 1)",
+            "temporal_consistency_precise": 1.0,
+            "temporal_consistency_coarse_jan1": 0.75,
+            "conflict_penalty": 0.45,
+            "conflict_floor": 0.1,
+            "wikipedia_prob_formula": "clamp(0.45 + relevance * 0.50, 0.45, 0.98)",
+            "samples": {
+                "single_precise": conf_single.model_dump(),
+                "corroborated_2_sources_precise": conf_corroborated.model_dump(),
+                "conflicted_2_sources": conf_conflicted.model_dump(),
+                "single_coarse_jan1": conf_coarse_date.model_dump(),
+            },
+        },
+        "models_and_heuristics": {
+            "wiki_retriever": {
+                "action_verbs_count": len(ACTION_VERBS),
+                "causal_keywords_count": len(CAUSAL_KEYWORDS),
+                "noise_regexes_count": len(NOISE_REGEXES),
+                "relevance_threshold": 0.15,
+                "sentence_length_bounds": [40, 600],
+                "per_year_cap": 2,
+                "max_events": 10,
+                "http_timeout_seconds": 10.0,
+                "http_max_connections": 50,
+            },
+            "source_aggregator": {
+                "year_tolerance": 1,
+                "title_similarity_threshold": 0.65,
+                "token_overlap_threshold": 0.50,
+            },
+            "legacy_ml_models": {
+                "seq2seq_extractor_model": extractor.model_name,
+                "seq2seq_active": extractor.model is not None,
+                "sbert_model": "all-MiniLM-L6-v2",
+                "sbert_dimension": model_store.encoder_dimension,
+                "sbert_active": model_store.is_available,
+                "temporal_epoch_cache_size": len(reasoner.epoch_cache),
+                "context_db_years": len(CONTEXT_DB),
+            },
+        },
+        "libraries": {
+            "backend_core": req_core,
+            "backend_optional_ml": req_ml,
+            "timeline_frontend_deps": fe_pkg.get("dependencies", {}),
+            "custom_frontend_deps": cf_pkg.get("dependencies", {}),
+        },
+    }
+
+
 def main() -> None:
     fixtures = json.loads(FIXTURES_PATH.read_text(encoding="utf-8"))
 
@@ -737,6 +832,7 @@ def main() -> None:
         "performance_and_scalability": collect_performance_metrics(),
         "frontend_build": collect_frontend_metrics(),
         "custom_frontend_build": collect_custom_frontend_metrics(),
+        "technical_specifications": collect_technical_specifications(),
     }
 
     SNAPSHOT_PATH.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")

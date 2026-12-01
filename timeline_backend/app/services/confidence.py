@@ -16,12 +16,6 @@ class ConfidenceScorer:
             "temporal_consistency": 0.2
         }
 
-    def score_timeline(self, events: List[Dict]) -> List[Dict]:
-        """Scores an entire array of events."""
-        for event in events:
-            self._calculate_confidence(event)
-        return events
-
     def _calculate_confidence(self, event: Dict) -> Dict:
         """
         Calculates transparency metrics evaluating mathematical extraction confidence 

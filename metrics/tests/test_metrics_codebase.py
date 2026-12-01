@@ -29,6 +29,7 @@ def test_snapshot_top_level_structure():
         "performance_and_scalability",
         "frontend_build",
         "custom_frontend_build",
+        "technical_specifications",
     ):
         assert key in snap, f"Missing top-level metrics key: {key}"
 
@@ -126,3 +127,50 @@ def test_pdf_report_exists_and_is_valid_pdf():
     header = pdf_path.read_bytes()[:5]
     assert header == b"%PDF-", f"Expected %PDF- header, got {header!r}"
     assert pdf_path.stat().st_size > 10_000
+
+
+def test_technical_specifications_and_confidence_match_live_code():
+    if str(BACKEND_DIR) not in sys.path:
+        sys.path.insert(0, str(BACKEND_DIR))
+
+    from app.core.config import settings
+    from app.services.confidence import ConfidenceScorer
+    from app.services.embeddings import model_store
+    from app.services.extractor import CONTEXT_DB, TimelineExtractor
+    from app.services.source_aggregator import _compute_confidence
+    from app.services.temporal import TemporalReasoner
+    from app.services.wiki_retriever import ACTION_VERBS, CAUSAL_KEYWORDS, NOISE_REGEXES
+
+    snap = _load_snapshot()
+    tech = snap["technical_specifications"]
+
+    rs = tech["runtime_settings"]
+    assert rs["cache_ttl_seconds"] == settings.cache_ttl_seconds
+    assert rs["dataset_cache_ttl_seconds"] == settings.dataset_cache_ttl_seconds
+    assert rs["max_cache_entries"] == settings.max_cache_entries
+    assert rs["max_upload_bytes"] == settings.max_upload_bytes
+    assert rs["max_dataset_rows"] == settings.max_dataset_rows
+    assert rs["rate_limit_requests"] == settings.rate_limit_requests
+    assert rs["rate_limit_window_seconds"] == settings.rate_limit_window_seconds
+
+    cs = tech["confidence_scoring"]
+    assert cs["weights"] == ConfidenceScorer().weights
+    assert cs["samples"]["single_precise"] == _compute_confidence(0.85, ["Wikipedia"], "1815-06-18", False).model_dump()
+    assert cs["samples"]["corroborated_2_sources_precise"] == _compute_confidence(0.85, ["Wikipedia", "Wikidata"], "1789-07-14", False).model_dump()
+    assert cs["samples"]["conflicted_2_sources"] == _compute_confidence(0.85, ["Wikipedia", "Library of Congress"], "1793-01-21", True).model_dump()
+    assert cs["samples"]["single_coarse_jan1"] == _compute_confidence(0.85, ["Wikipedia"], "1789-01-01", False).model_dump()
+
+    mh = tech["models_and_heuristics"]
+    assert mh["wiki_retriever"]["action_verbs_count"] == len(ACTION_VERBS)
+    assert mh["wiki_retriever"]["causal_keywords_count"] == len(CAUSAL_KEYWORDS)
+    assert mh["wiki_retriever"]["noise_regexes_count"] == len(NOISE_REGEXES)
+    assert mh["legacy_ml_models"]["seq2seq_extractor_model"] == TimelineExtractor().model_name
+    assert mh["legacy_ml_models"]["sbert_dimension"] == model_store.encoder_dimension
+    assert mh["legacy_ml_models"]["temporal_epoch_cache_size"] == len(TemporalReasoner().epoch_cache)
+    assert mh["legacy_ml_models"]["context_db_years"] == len(CONTEXT_DB)
+
+    libs = tech["libraries"]
+    assert len(libs["backend_core"]) >= 6
+    assert len(libs["backend_optional_ml"]) >= 8
+    assert "react" in libs["timeline_frontend_deps"]
+    assert "@tanstack/react-start" in libs["custom_frontend_deps"]

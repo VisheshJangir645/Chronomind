@@ -1,11 +1,21 @@
 {
-  "generated_at_utc": "2026-12-01T10:28:02.148916+00:00",
+  "generated_at_utc": "2026-12-01T11:44:30.907980+00:00",
   "git": {
-    "total_commits": 26,
+    "total_commits": 28,
     "first_commit_date": "2026-04-11T12:03:50+05:30",
-    "latest_commit_date": "2026-12-01T15:46:52+05:30",
-    "latest_commit_subject": "Add progress bar for fetching, dataset upload, and processing operations",
+    "latest_commit_date": "2026-12-01T16:10:03+05:30",
+    "latest_commit_subject": "Refactor Studio frontend, harden rate limiting, improve entity/confidence logic, and update docs",
     "commits": [
+      {
+        "sha": "dc0e19c",
+        "date": "2026-12-01T16:10:03+05:30",
+        "subject": "Refactor Studio frontend, harden rate limiting, improve entity/confidence logic, and update docs"
+      },
+      {
+        "sha": "47fa4d7",
+        "date": "2026-12-01T16:02:27+05:30",
+        "subject": "Stream real-time dataset progress and test with 3,000-row dataset"
+      },
       {
         "sha": "4ef1466",
         "date": "2026-12-01T15:46:52+05:30",
@@ -142,8 +152,8 @@
     "groups": {
       "backend_app": {
         "files": 23,
-        "total_lines": 2833,
-        "non_empty_lines": 2395
+        "total_lines": 2827,
+        "non_empty_lines": 2390
       },
       "backend_tests": {
         "files": 5,
@@ -161,14 +171,14 @@
         "non_empty_lines": 68
       },
       "custom_frontend_src": {
-        "files": 113,
-        "total_lines": 13422,
-        "non_empty_lines": 12396
+        "files": 94,
+        "total_lines": 12375,
+        "non_empty_lines": 11413
       },
       "custom_frontend_tests": {
         "files": 9,
-        "total_lines": 828,
-        "non_empty_lines": 744
+        "total_lines": 899,
+        "non_empty_lines": 803
       },
       "custom_frontend_migrations": {
         "files": 3,
@@ -186,8 +196,8 @@
         "non_empty_lines": 241
       }
     },
-    "total_tracked_source_and_doc_files": 166,
-    "total_tracked_lines": 19396,
+    "total_tracked_source_and_doc_files": 147,
+    "total_tracked_lines": 18414,
     "runtime_packages": {
       "fastapi": true,
       "httpx": true,
@@ -208,13 +218,13 @@
       "passed": 41,
       "failed": 0,
       "skipped": 0,
-      "duration_seconds": 2.102
+      "duration_seconds": 2.592
     },
     "backend_line_coverage": {
       "method": "python_stdlib_trace",
-      "total_executable_lines": 2166,
-      "total_executed_lines": 1595,
-      "overall_coverage_pct": 73.6,
+      "total_executable_lines": 2162,
+      "total_executed_lines": 1594,
+      "overall_coverage_pct": 73.7,
       "modules": {
         "app/core/config.py": {
           "executable_lines": 26,
@@ -242,9 +252,9 @@
           "coverage_pct": 76.2
         },
         "app/services/confidence.py": {
-          "executable_lines": 41,
-          "executed_lines": 35,
-          "coverage_pct": 85.4
+          "executable_lines": 37,
+          "executed_lines": 34,
+          "coverage_pct": 91.9
         },
         "app/services/dataset_ingestor.py": {
           "executable_lines": 373,
@@ -318,15 +328,15 @@
       "total": 4,
       "passed": 4,
       "failed": 0,
-      "duration_seconds": 0.111
+      "duration_seconds": 0.126
     },
     "custom_frontend_bun_test": {
       "exit_code": 0,
-      "passed": 37,
+      "passed": 38,
       "failed": 0,
-      "expect_calls": 109,
+      "expect_calls": 117,
       "test_files": 9,
-      "duration_seconds": 0.154
+      "duration_seconds": 0.173
     }
   },
   "accuracy_and_pipelines": {
@@ -395,8 +405,8 @@
       "schema_agnostic_min_year": 1,
       "schema_agnostic_max_year": 1,
       "bulk_1000_rows_ingested": 1000,
-      "bulk_1000_rows_seconds": 0.0206,
-      "throughput_rows_per_second": 48560.4
+      "bulk_1000_rows_seconds": 0.0183,
+      "throughput_rows_per_second": 54654.4
     },
     "legacy_pipeline": {
       "ml_t5_active": false,
@@ -441,39 +451,39 @@
     "endpoint_latencies_ms": {
       "GET /health": {
         "iterations": 10,
-        "mean_ms": 2.0,
-        "p50_ms": 1.79,
-        "p95_ms": 3.89
+        "mean_ms": 3.17,
+        "p50_ms": 2.89,
+        "p95_ms": 5.33
       },
       "GET /ready": {
         "iterations": 10,
-        "mean_ms": 1.99,
-        "p50_ms": 1.93,
-        "p95_ms": 2.68
+        "mean_ms": 3.11,
+        "p50_ms": 2.84,
+        "p95_ms": 5.07
       },
       "POST /api/v1/query (mocked Aggregator)": {
         "iterations": 10,
-        "mean_ms": 2.34,
-        "p50_ms": 2.25,
-        "p95_ms": 3.3
+        "mean_ms": 3.61,
+        "p50_ms": 3.44,
+        "p95_ms": 5.01
       },
       "POST /api/v1/dataset": {
         "iterations": 10,
-        "mean_ms": 2.94,
-        "p50_ms": 2.77,
-        "p95_ms": 4.06
+        "mean_ms": 3.8,
+        "p50_ms": 3.53,
+        "p95_ms": 6.16
       },
       "GET /api/v1/timelines/{id}": {
         "iterations": 10,
-        "mean_ms": 2.01,
-        "p50_ms": 1.99,
-        "p95_ms": 2.2
+        "mean_ms": 3.0,
+        "p50_ms": 2.83,
+        "p95_ms": 3.73
       },
       "POST /api/v1/extract (legacy)": {
         "iterations": 10,
-        "mean_ms": 2.78,
-        "p50_ms": 2.64,
-        "p95_ms": 4.2
+        "mean_ms": 3.88,
+        "p50_ms": 3.78,
+        "p95_ms": 4.4
       }
     }
   },
@@ -501,8 +511,139 @@
     "d1_migrations_count": 3,
     "dist_client_exists": true,
     "dist_client_file_count": 35,
-    "dist_client_raw_bytes": 1757988,
+    "dist_client_raw_bytes": 1753858,
     "dist_server_exists": true,
-    "dist_server_bytes": 2636789
+    "dist_server_bytes": 2639745
+  },
+  "technical_specifications": {
+    "runtime_settings": {
+      "cache_ttl_seconds": 1800,
+      "dataset_cache_ttl_seconds": 7200,
+      "max_cache_entries": 512,
+      "max_upload_bytes": 10485760,
+      "max_dataset_rows": 5000,
+      "rate_limit_requests": 120,
+      "rate_limit_window_seconds": 60,
+      "trust_x_forwarded_for": false,
+      "redis_configured": false
+    },
+    "confidence_scoring": {
+      "weights": {
+        "model_probability": 0.4,
+        "source_agreement": 0.4,
+        "temporal_consistency": 0.2
+      },
+      "source_agreement_formula": "1.0 - 1.0 / (unique_sources + 1)",
+      "temporal_consistency_precise": 1.0,
+      "temporal_consistency_coarse_jan1": 0.75,
+      "conflict_penalty": 0.45,
+      "conflict_floor": 0.1,
+      "wikipedia_prob_formula": "clamp(0.45 + relevance * 0.50, 0.45, 0.98)",
+      "samples": {
+        "single_precise": {
+          "overall_score": 0.54,
+          "model_probability": 0.85,
+          "source_agreement": 0.0,
+          "temporal_consistency": 1.0
+        },
+        "corroborated_2_sources_precise": {
+          "overall_score": 0.807,
+          "model_probability": 0.85,
+          "source_agreement": 0.667,
+          "temporal_consistency": 1.0
+        },
+        "conflicted_2_sources": {
+          "overall_score": 0.717,
+          "model_probability": 0.85,
+          "source_agreement": 0.667,
+          "temporal_consistency": 0.55
+        },
+        "single_coarse_jan1": {
+          "overall_score": 0.49,
+          "model_probability": 0.85,
+          "source_agreement": 0.0,
+          "temporal_consistency": 0.75
+        }
+      }
+    },
+    "models_and_heuristics": {
+      "wiki_retriever": {
+        "action_verbs_count": 67,
+        "causal_keywords_count": 21,
+        "noise_regexes_count": 23,
+        "relevance_threshold": 0.15,
+        "sentence_length_bounds": [
+          40,
+          600
+        ],
+        "per_year_cap": 2,
+        "max_events": 10,
+        "http_timeout_seconds": 10.0,
+        "http_max_connections": 50
+      },
+      "source_aggregator": {
+        "year_tolerance": 1,
+        "title_similarity_threshold": 0.65,
+        "token_overlap_threshold": 0.5
+      },
+      "legacy_ml_models": {
+        "seq2seq_extractor_model": "google/flan-t5-base",
+        "seq2seq_active": false,
+        "sbert_model": "all-MiniLM-L6-v2",
+        "sbert_dimension": 384,
+        "sbert_active": false,
+        "temporal_epoch_cache_size": 5,
+        "context_db_years": 15
+      }
+    },
+    "libraries": {
+      "backend_core": [
+        "fastapi==0.110.0",
+        "uvicorn==0.27.1",
+        "pydantic==2.6.3",
+        "python-dateutil==2.9.0",
+        "python-multipart==0.0.9",
+        "httpx==0.27.2",
+        "numpy>=1.26.0"
+      ],
+      "backend_optional_ml": [
+        "transformers==4.38.2",
+        "torch",
+        "numpy>=1.26.0",
+        "sentence-transformers>=2.5.0",
+        "scikit-learn>=1.4.0",
+        "faiss-cpu>=1.7.4",
+        "neo4j>=5.17.0",
+        "spacy>=3.7.0"
+      ],
+      "timeline_frontend_deps": {
+        "axios": "^1.6.8",
+        "clsx": "^2.1.0",
+        "framer-motion": "^11.0.8",
+        "lucide-react": "^0.358.0",
+        "react": "^18.2.0",
+        "react-dom": "^18.2.0",
+        "tailwind-merge": "^2.2.1"
+      },
+      "custom_frontend_deps": {
+        "@base-ui/react": "1.5.0",
+        "@higgsfield/fnf": "workspace:*",
+        "@higgsfield/fnf-react": "workspace:*",
+        "@higgsfield/quanta": "workspace:*",
+        "@phosphor-icons/react": "^2.1.10",
+        "@tailwindcss/vite": "^4.3.2",
+        "@tanstack/react-query": "^5.101.2",
+        "@tanstack/react-router": "^1.170.17",
+        "@tanstack/react-start": "^1.168.27",
+        "clsx": "^2.1.1",
+        "lucide-react": "^1.23.0",
+        "react": "^19.2.7",
+        "react-dom": "^19.2.7",
+        "tailwind-merge": "^3.6.0",
+        "tailwindcss": "^4.3.2",
+        "tw-animate-css": "^1.4.0",
+        "zod": "^4.4.3"
+      }
+    }
   }
 }
