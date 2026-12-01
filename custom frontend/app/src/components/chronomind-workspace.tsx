@@ -186,11 +186,68 @@ interface ChronologyWorkspaceProps {
   activeFormat?: string;
   activeHook?: string;
   loading: boolean;
+  loadingProgress?: number | null;
+  loadingLabel?: string | null;
   error?: string | null;
   onRunQuery: (query: string) => void;
   onUploadDataset: (file: File, mapping?: ColumnMapping) => void;
   onFilterDataset: (params: TimelineFilterParams) => void;
   onSelectSavedTimeline: (record: SavedTimelineRecord) => void;
+}
+
+function ProcessingProgressBar({
+  label,
+  progress,
+}: {
+  label?: string | null;
+  progress?: number | null;
+}) {
+  const [simulated, setSimulated] = useState(() => progress ?? 12);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSimulated((prev) => {
+        const floor = progress ?? 0;
+        const base = Math.max(prev, floor);
+        if (base >= 92) return base;
+        const step = base < 45 ? 7 : base < 75 ? 4 : 1.5;
+        return Math.min(92, +(base + step).toFixed(1));
+      });
+    }, 260);
+    return () => clearInterval(timer);
+  }, [progress]);
+
+  const pct = Math.min(100, Math.max(4, Math.round(Math.max(simulated, progress ?? 0))));
+  const statusText = label?.trim() || "Fetching & processing historical records...";
+
+  return (
+    <div
+      className="mb-5 rounded-xl border border-white/10 bg-white/5 px-4 py-3 backdrop-blur-sm"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="mb-2 flex items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2 text-q-text-primary">
+          <span className="inline-block size-2 animate-pulse rounded-full bg-[#d4ff00]" />
+          <span className="font-medium">{statusText}</span>
+        </div>
+        <span className="font-mono text-q-text-secondary">{pct}%</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label={statusText}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+        className="h-2 w-full overflow-hidden rounded-full bg-white/10"
+      >
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-[#d4ff00] via-emerald-300 to-[#d4ff00] transition-[width] duration-300 ease-out"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
 }
 
 export function ChronologyWorkspace({
@@ -200,6 +257,8 @@ export function ChronologyWorkspace({
   activeFormat = "timeline",
   activeHook = "trace",
   loading,
+  loadingProgress,
+  loadingLabel,
   error,
   onRunQuery,
   onUploadDataset,
@@ -442,6 +501,10 @@ export function ChronologyWorkspace({
             </Button>
           ))}
         </div>
+      ) : null}
+
+      {loading ? (
+        <ProcessingProgressBar label={loadingLabel} progress={loadingProgress} />
       ) : null}
 
       {error ? (

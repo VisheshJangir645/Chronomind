@@ -347,6 +347,8 @@ function BeforeState({
   timeline,
   savedTimelines,
   timelineLoading,
+  timelineProgress,
+  timelineStatusLabel,
   timelineError,
   activeFormat,
   activeHook,
@@ -360,6 +362,8 @@ function BeforeState({
   timeline: TimelineResponse | null;
   savedTimelines: SavedTimelineRecord[];
   timelineLoading: boolean;
+  timelineProgress?: number | null;
+  timelineStatusLabel?: string | null;
   timelineError?: string | null;
   activeFormat: string;
   activeHook: string;
@@ -404,6 +408,8 @@ function BeforeState({
         activeFormat={activeFormat}
         activeHook={activeHook}
         loading={timelineLoading}
+        loadingProgress={timelineProgress}
+        loadingLabel={timelineStatusLabel}
         error={timelineError}
         onRunQuery={onRunQuery}
         onUploadDataset={onUploadDataset}
@@ -546,6 +552,8 @@ export function StudioTemplate() {
   });
   const [activeTimeline, setActiveTimeline] = useState<TimelineResponse | null>(null);
   const [timelineLoading, setTimelineLoading] = useState(false);
+  const [timelineProgress, setTimelineProgress] = useState<number | null>(null);
+  const [timelineStatusLabel, setTimelineStatusLabel] = useState<string | null>(null);
   const [timelineError, setTimelineError] = useState<string | null>(null);
   const [references, setReferences] = useState<Record<string, AssetSelection | undefined>>({});
   const [localUploads, setLocalUploads] = useState<AssetLibraryItem[]>([]);
@@ -874,10 +882,16 @@ export function StudioTemplate() {
     async (rawQuery: string) => {
       const trimmed = rawQuery.trim();
       if (!trimmed || timelineLoading) return;
+      const isLongNarrative = trimmed.length > 220 && trimmed.includes(".");
       setTimelineLoading(true);
+      setTimelineProgress(null);
+      setTimelineStatusLabel(
+        isLongNarrative
+          ? "Extracting chronology & entities from narrative..."
+          : "Fetching historical records & building chronology...",
+      );
       setTimelineError(null);
       try {
-        const isLongNarrative = trimmed.length > 220 && trimmed.includes(".");
         const result = isLongNarrative
           ? await extractChronoMindTextFn({ data: { text: trimmed } })
           : await queryChronoMindFn({ data: { query: trimmed } });
@@ -894,6 +908,8 @@ export function StudioTemplate() {
         setTimelineError(err instanceof Error ? err.message : "Could not generate timeline.");
       } finally {
         setTimelineLoading(false);
+        setTimelineProgress(null);
+        setTimelineStatusLabel(null);
       }
     },
     [queryClient, savedTimelinesQueryKey, timelineLoading, view],
@@ -903,9 +919,19 @@ export function StudioTemplate() {
     async (file: File, mapping?: ColumnMapping) => {
       if (timelineLoading) return;
       setTimelineLoading(true);
+      setTimelineProgress(4);
+      setTimelineStatusLabel(`Uploading & inferring schema for ${file.name}...`);
       setTimelineError(null);
       try {
-        const result = await uploadDatasetFile(file, { mapping });
+        const result = await uploadDatasetFile(file, {
+          mapping,
+          onProgress: (pct) => {
+            setTimelineProgress(pct);
+            if (pct >= 55) {
+              setTimelineStatusLabel(`Parsing rows & indexing events from ${file.name}...`);
+            }
+          },
+        });
         setActiveTimeline(result);
         void saveTimelineFn({
           data: {
@@ -919,6 +945,8 @@ export function StudioTemplate() {
         setTimelineError(err instanceof Error ? err.message : "Could not process dataset.");
       } finally {
         setTimelineLoading(false);
+        setTimelineProgress(null);
+        setTimelineStatusLabel(null);
       }
     },
     [queryClient, savedTimelinesQueryKey, timelineLoading, view],
@@ -927,6 +955,8 @@ export function StudioTemplate() {
   const handleFilterDataset = useCallback(
     async (params: TimelineFilterParams) => {
       setTimelineLoading(true);
+      setTimelineProgress(null);
+      setTimelineStatusLabel("Filtering dataset records & updating facets...");
       setTimelineError(null);
       try {
         const result = await filterDatasetTimelineFn({ data: params });
@@ -935,6 +965,8 @@ export function StudioTemplate() {
         setTimelineError(err instanceof Error ? err.message : "Could not filter dataset.");
       } finally {
         setTimelineLoading(false);
+        setTimelineProgress(null);
+        setTimelineStatusLabel(null);
       }
     },
     [],
@@ -1073,6 +1105,8 @@ export function StudioTemplate() {
               : (savedTimelinesQuery.data ?? [])
           }
           timelineLoading={timelineLoading}
+          timelineProgress={timelineProgress}
+          timelineStatusLabel={timelineStatusLabel}
           timelineError={timelineError}
           activeFormat={settingValues.format ?? "timeline"}
           activeHook={settingValues.hook ?? "trace"}
