@@ -984,6 +984,10 @@ export function StudioTemplate() {
     onPromptChange: setPrompt,
     cost: cost.data?.credits ?? "—",
     onGenerate: handleGenerate,
+    onDatasetFile: (file) => {
+      setMode("dataset");
+      void handleUploadDataset(file);
+    },
     submitting:
       (view.kind === "home" && mode === "archive" && timelineLoading) ||
       run.status === "submitting",

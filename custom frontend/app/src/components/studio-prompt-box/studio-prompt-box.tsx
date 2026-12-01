@@ -8,7 +8,7 @@ import type {
   ReactElement,
   ReactNode,
 } from "react";
-import { cloneElement, useState } from "react";
+import { cloneElement, useRef, useState } from "react";
 import { ChevronDown as IconChevronDownSmallOutlined } from "lucide-react";
 import { Plus as IconPlusMediumOutlined } from "lucide-react";
 import { SlidersHorizontal as IconSettingsSliderHorOutlined } from "lucide-react";
@@ -217,6 +217,8 @@ export interface StudioPromptBoxProps {
   generateDisabled?: boolean;
   /** Visible submit/validation failure. */
   error?: ReactNode;
+  /** Optional direct dataset file handler (bypasses FNF image AssetLibraryModal). */
+  onDatasetFile?: (file: File) => void;
   /** Dock skin — `glass` for the floating after-state bar. */
   surface?: ComponentProps<typeof PromptBox.Root>["surface"];
   /** Root-pane classes (width / pointer-events). */
@@ -246,9 +248,11 @@ export function StudioPromptBox({
   submitting = false,
   generateDisabled = false,
   error,
+  onDatasetFile,
   surface,
   className = "w-[830px] max-w-full",
 }: StudioPromptBoxProps) {
+  const datasetInputRef = useRef<HTMLInputElement | null>(null);
   // Contract: switch modes only when they genuinely differ → rail needs ≥2.
   const showModeRail = modes.length >= 2;
 
@@ -291,19 +295,41 @@ export function StudioPromptBox({
           </p>
         ) : null}
         <PromptBox.Actions>
-          <DeferredAssetLibraryModal
-            items={assetLibrary.items}
-            onUpload={assetLibrary.onUpload}
-            pagination={assetLibrary.pagination}
-            onSelect={onAddMedia}
-            trigger={
+          {onDatasetFile ? (
+            <>
+              <input
+                ref={datasetInputRef}
+                type="file"
+                accept=".csv,.tsv,.json,.jsonl"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) onDatasetFile(file);
+                  event.target.value = "";
+                }}
+              />
               <PromptBox.Pill
                 iconOnly
-                aria-label="Add media"
+                aria-label="Upload dataset file"
+                onClick={() => datasetInputRef.current?.click()}
                 start={<Icon as={IconPlusMediumOutlined} size="sm" />}
               />
-            }
-          />
+            </>
+          ) : (
+            <DeferredAssetLibraryModal
+              items={assetLibrary.items}
+              onUpload={assetLibrary.onUpload}
+              pagination={assetLibrary.pagination}
+              onSelect={onAddMedia}
+              trigger={
+                <PromptBox.Pill
+                  iconOnly
+                  aria-label="Add media"
+                  start={<Icon as={IconPlusMediumOutlined} size="sm" />}
+                />
+              }
+            />
+          )}
           {settings.map((setting) => (
             <PillSelect
               key={setting.id}
@@ -330,20 +356,30 @@ export function StudioPromptBox({
       <PromptBox.Uploads hidden={uploads.length === 0}>
         {uploads.map((tile) => (
           <div key={tile.id} className="relative size-20 shrink-0">
-            <DeferredAssetLibraryModal
-              items={assetLibrary.items}
-              onUpload={assetLibrary.onUpload}
-              pagination={assetLibrary.pagination}
-              onSelect={(selection) => onUploadSelect(tile.id, selection)}
-              trigger={
-                <PromptBox.Upload
-                  label={tile.label}
-                  src={tile.selection?.src}
-                  mediaType={tile.selection?.kind === "video" ? "video" : "image"}
-                  alt={typeof tile.label === "string" ? tile.label : "Selected reference"}
-                />
-              }
-            />
+            {onDatasetFile ? (
+              <PromptBox.Upload
+                label={tile.label}
+                src={tile.selection?.src}
+                mediaType="image"
+                alt={typeof tile.label === "string" ? tile.label : "Upload dataset"}
+                onClick={() => datasetInputRef.current?.click()}
+              />
+            ) : (
+              <DeferredAssetLibraryModal
+                items={assetLibrary.items}
+                onUpload={assetLibrary.onUpload}
+                pagination={assetLibrary.pagination}
+                onSelect={(selection) => onUploadSelect(tile.id, selection)}
+                trigger={
+                  <PromptBox.Upload
+                    label={tile.label}
+                    src={tile.selection?.src}
+                    mediaType={tile.selection?.kind === "video" ? "video" : "image"}
+                    alt={typeof tile.label === "string" ? tile.label : "Selected reference"}
+                  />
+                }
+              />
+            )}
             {tile.selection != null ? (
               <button
                 type="button"

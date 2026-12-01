@@ -461,8 +461,8 @@ export function AssetLibraryModal(props: AssetLibraryModalProps) {
           : `${window.location.pathname}${window.location.search}${window.location.hash}`,
       )
     : null;
-  const [open, setOpen] = useState(defaultOpen && initialSignInUrl == null);
-  const [pendingSignInUrl, setPendingSignInUrl] = useState<string | null>(initialSignInUrl);
+  const [open, setOpen] = useState(defaultOpen);
+  const [pendingSignInUrl, setPendingSignInUrl] = useState<string | null>(null);
   const [tab, setTab] = useState<AssetLibraryTab>("uploads");
   const [scope, setScope] = useState("all");
   const [query, setQuery] = useState("");
@@ -470,24 +470,9 @@ export function AssetLibraryModal(props: AssetLibraryModalProps) {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const loadingMoreRef = useRef<Partial<Record<AssetLibraryTab, boolean>>>({});
 
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      if (!nextOpen) {
-        setOpen(false);
-        return;
-      }
-      const signInUrl = getSignInUrl(
-        scopeKey ?? GUEST_SCOPE_KEY,
-        `${window.location.pathname}${window.location.search}${window.location.hash}`,
-      );
-      if (signInUrl != null) {
-        setPendingSignInUrl(signInUrl);
-        return;
-      }
-      setOpen(true);
-    },
-    [scopeKey],
-  );
+  const handleOpenChange = useCallback((nextOpen: boolean) => {
+    setOpen(nextOpen);
+  }, []);
 
   const source = props.demo ? DEMO_ITEMS : props.items;
   const supportsLiked = props.demo || source.some((item) => item.liked !== undefined);
