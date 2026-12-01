@@ -103,6 +103,51 @@ def test_dataset_ingestor_json_jsonl_and_tsv():
     assert tsv_events[0]["people"] == ["William the Conqueror"]
 
 
+def test_dataset_ingestor_arbitrary_schemas_and_nested_db_exports():
+    ingestor = DatasetIngestor()
+
+    # 1. Semicolon-delimited CSV with opaque column names + extra column
+    opaque_csv = (
+        "col_a;col_b;col_c;extra_tag\n"
+        "1947-08-15;Independence;Mahatma Gandhi led the independence movement in New Delhi.;verified\n"
+        "1950-01-26;Republic Day;The Constitution of India came into effect in New Delhi.;civic\n"
+    ).encode("utf-8")
+    events, facets = ingestor.ingest(opaque_csv, "opaque.csv")
+    assert len(events) == 2
+    assert events[0]["date_normalized"] == "1947-08-15"
+    assert events[0]["title"] == "Independence"
+    assert "Mahatma Gandhi" in events[0]["people"]
+    assert "extra_tag: verified" in events[0]["key_facts"]
+    assert events[0]["confidence"]["overall_score"] > 0.5
+    assert "extra_tag" in facets.detected_columns
+
+    # 2. Deeply nested DB export JSON
+    nested_json = json.dumps({
+        "database": {
+            "archive_records": [
+                {
+                    "meta": {"when": "44 BCE", "region": "Rome"},
+                    "headline": "Ides of March",
+                    "narrative": "Julius Caesar was assassinated in Rome.",
+                }
+            ]
+        }
+    }).encode("utf-8")
+    nested_events, _ = ingestor.ingest(nested_json, "db_export.json")
+    assert len(nested_events) == 1
+    assert nested_events[0]["date_normalized"] == "-0044-01-01"
+    assert nested_events[0]["locations"] == ["Rome"]
+
+    # 3. Dict-of-dicts JSON export keyed by ID
+    dict_of_dicts = json.dumps({
+        "rec_1": {"year": 1789, "subject": "Bastille", "notes": "Storming of the Bastille in Paris."},
+        "rec_2": {"year": 1799, "subject": "Brumaire", "notes": "Napoleon seized power in France."},
+    }).encode("utf-8")
+    dod_events, _ = ingestor.ingest(dict_of_dicts, "keyed.json")
+    assert len(dod_events) == 2
+    assert dod_events[0]["date_normalized"] == "1789-01-01"
+
+
 def test_dataset_ingestor_guardrails_size_and_row_limits(monkeypatch):
     ingestor = DatasetIngestor()
 

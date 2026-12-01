@@ -31,6 +31,7 @@ class DatasetFacets(BaseModel):
     max_year: Optional[int] = None
     available_actors: List[str] = Field(default_factory=list)
     available_locations: List[str] = Field(default_factory=list)
+    detected_columns: List[str] = Field(default_factory=list)
 
 
 class ConfidenceMetrics(BaseModel):
