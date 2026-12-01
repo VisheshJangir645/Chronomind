@@ -31,6 +31,7 @@ export interface DatasetFacets {
   max_year?: number | null;
   available_actors: string[];
   available_locations: string[];
+  detected_columns?: string[];
 }
 
 export interface ColumnMapping {

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  applyHookFilter,
+  buildEntityIndex,
   buildRelationshipGraph,
   formatYearLabel,
   parseDateKey,
@@ -360,5 +362,39 @@ describe("ChronoMind relationship graph builder", () => {
       locations: [],
     }));
     expect(buildRelationshipGraph(tenEvents).nodes).toHaveLength(8);
+  });
+
+  test("buildEntityIndex and applyHookFilter power Entities and Causal/Verify views", () => {
+    const events = [
+      {
+        ...baseEvent,
+        id: "e1",
+        title: "Independence",
+        description: "India gained independence.",
+        date_normalized: "1947-08-15",
+        people: ["Mahatma Gandhi", "Jawaharlal Nehru"],
+        locations: ["New Delhi"],
+        sources: ["Archive", "Wikipedia"],
+      },
+      {
+        ...baseEvent,
+        id: "e2",
+        title: "Republic Day",
+        description: "Constitution adopted.",
+        date_normalized: "1950-01-26",
+        people: ["Jawaharlal Nehru"],
+        locations: ["New Delhi"],
+        related_to: "Independence",
+        conflict_flag: true,
+      },
+    ];
+
+    const idx = buildEntityIndex(events);
+    expect(idx.people[0]).toMatchObject({ name: "Jawaharlal Nehru", count: 2 });
+    expect(idx.locations[0]).toMatchObject({ name: "New Delhi", count: 2 });
+
+    expect(applyHookFilter(events, "causal").map((e) => e.id)).toEqual(["e2"]);
+    expect(applyHookFilter(events, "verify").map((e) => e.id)).toEqual(["e1", "e2"]);
+    expect(applyHookFilter(events, "trace")).toHaveLength(2);
   });
 });

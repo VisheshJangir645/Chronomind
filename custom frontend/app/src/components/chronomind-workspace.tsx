@@ -24,11 +24,67 @@ export interface GraphEdge {
   id: string;
   fromId: string;
   toId: string;
+  fromTitle: string;
+  toTitle: string;
   x1: number;
   y1: number;
   x2: number;
   y2: number;
   kind: "causal" | "entity";
+}
+
+export interface EntityEntry {
+  name: string;
+  kind: "person" | "location";
+  count: number;
+  eventIds: string[];
+}
+
+export function buildEntityIndex(events: ChronoEvent[]): {
+  people: EntityEntry[];
+  locations: EntityEntry[];
+} {
+  const peopleMap = new Map<string, string[]>();
+  const locMap = new Map<string, string[]>();
+
+  for (const ev of events) {
+    for (const person of ev.people) {
+      const list = peopleMap.get(person) ?? [];
+      list.push(ev.id);
+      peopleMap.set(person, list);
+    }
+    for (const loc of ev.locations) {
+      const list = locMap.get(loc) ?? [];
+      list.push(ev.id);
+      locMap.set(loc, list);
+    }
+  }
+
+  const toEntries = (map: Map<string, string[]>, kind: "person" | "location"): EntityEntry[] =>
+    Array.from(map.entries())
+      .map(([name, eventIds]) => ({ name, kind, count: eventIds.length, eventIds }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  return {
+    people: toEntries(peopleMap, "person"),
+    locations: toEntries(locMap, "location"),
+  };
+}
+
+export function applyHookFilter(events: ChronoEvent[], hook: string): ChronoEvent[] {
+  if (hook === "causal") {
+    const linked = events.filter(
+      (ev) => ev.related_to != null || ev.causes.length > 0 || ev.leads_to.length > 0,
+    );
+    return linked.length > 0 ? linked : events;
+  }
+  if (hook === "verify") {
+    const flaggedOrCorroborated = events.filter(
+      (ev) => ev.conflict_flag || ev.sources.length > 1 || (ev.confidence?.overall_score ?? 0) >= 0.75,
+    );
+    return flaggedOrCorroborated.length > 0 ? flaggedOrCorroborated : events;
+  }
+  return events;
 }
 
 export function buildRelationshipGraph(events: ChronoEvent[]): {
@@ -66,6 +122,8 @@ export function buildRelationshipGraph(events: ChronoEvent[]): {
       id: key,
       fromId,
       toId,
+      fromTitle: a.title,
+      toTitle: b.title,
       x1: a.x,
       y1: a.y,
       x2: b.x,
@@ -125,6 +183,8 @@ interface ChronologyWorkspaceProps {
   timeline: TimelineResponse | null;
   savedTimelines: SavedTimelineRecord[];
   mode: string;
+  activeFormat?: string;
+  activeHook?: string;
   loading: boolean;
   error?: string | null;
   onRunQuery: (query: string) => void;
@@ -137,6 +197,8 @@ export function ChronologyWorkspace({
   timeline,
   savedTimelines,
   mode,
+  activeFormat = "timeline",
+  activeHook = "trace",
   loading,
   error,
   onRunQuery,
@@ -189,14 +251,16 @@ export function ChronologyWorkspace({
   }, [sortedEvents, timeline?.facets?.available_actors]);
 
   const visibleEvents = useMemo(() => {
-    let list = sortedEvents;
+    let list = applyHookFilter(sortedEvents, activeHook);
     if (activeSource !== "All") {
       list = list.filter((ev) => ev.sources.includes(activeSource));
     }
     if (timeline?.dataset_id) return list;
     if (activeActor === "All") return list;
     return list.filter((ev) => ev.people.includes(activeActor));
-  }, [activeActor, activeSource, sortedEvents, timeline?.dataset_id]);
+  }, [activeActor, activeHook, activeSource, sortedEvents, timeline?.dataset_id]);
+
+  const entityIndex = useMemo(() => buildEntityIndex(visibleEvents), [visibleEvents]);
 
   const selectedIndex = useMemo(() => {
     if (visibleEvents.length === 0) return -1;
@@ -245,7 +309,6 @@ export function ChronologyWorkspace({
     };
   };
 
-  // Debounce keyword search for dataset filtering (~250ms)
   useEffect(() => {
     if (!timeline?.dataset_id) return;
     if (searchTerm === lastDispatchedQueryRef.current) return;
@@ -292,6 +355,7 @@ export function ChronologyWorkspace({
   const totalCount = timeline?.total_count ?? visibleEvents.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const availableLocations = timeline?.facets?.available_locations ?? [];
+  const detectedColumns = timeline?.facets?.detected_columns ?? [];
 
   const sanitizedMapping = useMemo(() => {
     const entries = Object.entries(columnMapping).filter(([, v]) => typeof v === "string" && v.trim() !== "");
@@ -304,9 +368,14 @@ export function ChronologyWorkspace({
         <div className="mb-6 rounded-xl border border-white/10 bg-white/5 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-medium text-q-text-primary">Dataset Mode (.csv, .tsv, .json, .jsonl)</p>
+              <p className="text-sm font-medium text-q-text-primary">
+                Dataset Mode (.csv, .tsv, .json, .jsonl)
+                {timeline?.dataset_id ? ` — ${timeline.topic ?? "Loaded"} (${totalCount} events)` : ""}
+              </p>
               <p className="text-xs text-q-text-secondary">
-                Upload any historical dataset up to 10 MB / 5,000 rows to normalize dates, extract entities, and link events.
+                {detectedColumns.length > 0
+                  ? `Detected columns: ${detectedColumns.join(", ")}`
+                  : "Upload any historical database/dataset up to 10 MB / 5,000 rows; columns are inferred automatically."}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -384,7 +453,9 @@ export function ChronologyWorkspace({
       <section className="chronomind-workspace">
         <div className="chronomind-workspace-head">
           <div>
-            <span className="chronomind-label">02 / CHRONOLOGY</span>
+            <span className="chronomind-label">
+              02 / {activeFormat.toUpperCase()} · {activeHook.toUpperCase()}
+            </span>
             <h2>{timeline?.topic ?? "Ask a historical question or upload a dataset"}</h2>
             {timeline?.summary ? (
               <p className="mt-1 max-w-2xl text-sm text-q-text-secondary line-clamp-2">{timeline.summary}</p>
@@ -505,7 +576,9 @@ export function ChronologyWorkspace({
             <Typography as="p" variant="body-md-regular" color="secondary" className="mb-4">
               {loading
                 ? "Retrieving historical records and normalizing chronology..."
-                : "No timeline loaded yet. Query a historical topic above or pick a starting topic:"}
+                : timeline?.dataset_id
+                  ? "No events matched your dataset filters or column mapping. Try clearing filters or adjusting Column mapping."
+                  : "No timeline loaded yet. Query a historical topic above, upload a dataset, or pick a starting topic:"}
             </Typography>
             <div className="flex flex-wrap justify-center gap-2">
               {QUICK_TOPICS.map((topic) => (
@@ -523,6 +596,138 @@ export function ChronologyWorkspace({
           </div>
         ) : (
           <>
+            {/* Format: ENTITIES — People & Locations Index */}
+            {activeFormat === "entities" ? (
+              <div className="mb-8 grid gap-4 md:grid-cols-2">
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
+                  <div className="chronomind-label mb-3">PEOPLE ({entityIndex.people.length})</div>
+                  <div className="flex flex-wrap gap-2">
+                    {entityIndex.people.length === 0 ? (
+                      <span className="text-xs text-q-text-secondary">No people extracted in current view.</span>
+                    ) : (
+                      entityIndex.people.map((person) => (
+                        <Button
+                          key={person.name}
+                          variant={activeActor === person.name ? "primary" : "tertiary"}
+                          size="sm"
+                          onClick={() => {
+                            handleActorTabChange(activeActor === person.name ? "All" : person.name);
+                            setSelectedId(person.eventIds[0] ?? null);
+                          }}
+                        >
+                          {person.name} ({person.count})
+                        </Button>
+                      ))
+                    )}
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
+                  <div className="chronomind-label mb-3">LOCATIONS ({entityIndex.locations.length})</div>
+                  <div className="flex flex-wrap gap-2">
+                    {entityIndex.locations.length === 0 ? (
+                      <span className="text-xs text-q-text-secondary">No locations extracted in current view.</span>
+                    ) : (
+                      entityIndex.locations.map((loc) => (
+                        <Button
+                          key={loc.name}
+                          variant={activeLocation === loc.name ? "primary" : "tertiary"}
+                          size="sm"
+                          onClick={() => {
+                            if (timeline?.dataset_id) {
+                              handleApplyRangeOrLocation(
+                                activeLocation === loc.name ? "" : loc.name,
+                                startYear,
+                                endYear,
+                              );
+                            }
+                            setSelectedId(loc.eventIds[0] ?? null);
+                          }}
+                        >
+                          {loc.name} ({loc.count})
+                        </Button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {/* Format: EVIDENCE — Source & Confidence Ledger */}
+            {activeFormat === "evidence" ? (
+              <div className="mb-8 space-y-3">
+                {visibleEvents.map((ev) => (
+                  <div
+                    key={ev.id}
+                    onClick={() => setSelectedId(ev.id)}
+                    className={`cursor-pointer rounded-xl border p-4 transition ${
+                      selected?.id === ev.id
+                        ? "border-[#c99a72]/60 bg-white/10"
+                        : "border-white/10 bg-white/5 hover:border-white/25"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-mono text-[#c99a72]">
+                          {ev.date_normalized}
+                          {ev.raw_date_string && ev.raw_date_string !== ev.date_normalized
+                            ? ` (raw: ${ev.raw_date_string})`
+                            : ""}
+                        </span>
+                        <h3 className="text-base font-medium text-q-text-primary">{ev.title}</h3>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        {ev.conflict_flag ? (
+                          <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-amber-300">
+                            Date conflict
+                          </span>
+                        ) : null}
+                        <span className="rounded-full border border-white/10 bg-black/20 px-2.5 py-0.5 text-q-text-secondary">
+                          Sources: {ev.sources.join(", ")}
+                        </span>
+                        {ev.confidence ? (
+                          <span className="rounded-full border border-[#c99a72]/30 bg-[#c99a72]/10 px-2.5 py-0.5 text-[#e8e1d5]">
+                            Confidence {Math.round(ev.confidence.overall_score * 100)}%
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                    {ev.key_facts.length > 0 ? (
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-q-text-secondary">
+                        {ev.key_facts.map((fact) => (
+                          <span key={fact}>• {fact}</span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            {/* Format: RELATIONSHIPS — Explicit Edge Breakdown */}
+            {activeFormat === "relationships" && mapEdges.length > 0 ? (
+              <div className="mb-8 rounded-2xl border border-white/10 bg-white/5 p-5">
+                <div className="chronomind-label mb-3">CONNECTED EVENT CLUSTERS ({mapEdges.length} EDGES)</div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {mapEdges.map((edge) => (
+                    <button
+                      key={edge.id}
+                      type="button"
+                      onClick={() => setSelectedId(edge.toId)}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-left text-xs hover:border-[#c99a72]/50"
+                    >
+                      <span className="truncate text-q-text-primary">
+                        {edge.fromTitle} → {edge.toTitle}
+                      </span>
+                      <span className="shrink-0 uppercase tracking-wider text-[#c99a72]">
+                        {edge.kind}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Chronological Axis + Selected Event Detail */}
             <div className="chronomind-timeline-frame">
               <div
                 className="chronomind-axis"

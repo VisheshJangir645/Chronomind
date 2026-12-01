@@ -348,6 +348,8 @@ function BeforeState({
   savedTimelines,
   timelineLoading,
   timelineError,
+  activeFormat,
+  activeHook,
   onRunQuery,
   onUploadDataset,
   onFilterDataset,
@@ -359,6 +361,8 @@ function BeforeState({
   savedTimelines: SavedTimelineRecord[];
   timelineLoading: boolean;
   timelineError?: string | null;
+  activeFormat: string;
+  activeHook: string;
   onRunQuery: (query: string) => void;
   onUploadDataset: (file: File, mapping?: ColumnMapping) => void;
   onFilterDataset: (params: TimelineFilterParams) => void;
@@ -397,6 +401,8 @@ function BeforeState({
         timeline={timeline}
         savedTimelines={savedTimelines}
         mode={dock.mode}
+        activeFormat={activeFormat}
+        activeHook={activeHook}
         loading={timelineLoading}
         error={timelineError}
         onRunQuery={onRunQuery}
@@ -935,6 +941,19 @@ export function StudioTemplate() {
   );
 
   const handleGenerate = () => {
+    if (mode === "dataset") {
+      if (activeTimeline?.dataset_id) {
+        void handleFilterDataset({
+          datasetId: activeTimeline.dataset_id,
+          q: prompt.trim() || undefined,
+          page: 1,
+          pageSize: activeTimeline.page_size ?? 25,
+        });
+      } else {
+        setTimelineError("Upload a CSV, TSV, JSON, or JSONL dataset file using + or Source file first.");
+      }
+      return;
+    }
     if (!canGenerate) return;
     if (mode === "archive") {
       void runArchiveQuery(prompt);
@@ -988,11 +1007,10 @@ export function StudioTemplate() {
       setMode("dataset");
       void handleUploadDataset(file);
     },
-    submitting:
-      (view.kind === "home" && mode === "archive" && timelineLoading) ||
-      run.status === "submitting",
+    submitting: timelineLoading || run.status === "submitting",
     generateDisabled:
-      !canGenerate || (view.kind === "home" && mode === "archive" && timelineLoading),
+      timelineLoading ||
+      (mode === "dataset" ? activeTimeline?.dataset_id == null && prompt.trim() === "" : !canGenerate),
     error: submitError ?? run.error?.message ?? runFailure ?? run.warning ?? undefined,
   };
 
@@ -1056,6 +1074,8 @@ export function StudioTemplate() {
           }
           timelineLoading={timelineLoading}
           timelineError={timelineError}
+          activeFormat={settingValues.format ?? "timeline"}
+          activeHook={settingValues.hook ?? "trace"}
           onRunQuery={(q) => {
             setPrompt(q);
             void runArchiveQuery(q);
