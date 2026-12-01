@@ -3,9 +3,8 @@ from typing import Dict, List
 
 class ConfidenceScorer:
     """
-    Explainable AI (XAI) module for the Historical Timeline system.
-    Rather than merely presenting generated facts as absolute truth, this calculates 
-    and attributes a dynamic reliability metric.
+    Heuristic confidence scorer for legacy text-extraction events.
+    Combines extraction probability, source corroboration, and temporal specificity.
     """
     def __init__(self):
         # Academic weighting logic:
@@ -33,13 +32,11 @@ class ConfidenceScorer:
         raw_model_score = event.get('ner_confidence', 0.5)
 
         # 2. Source Attribution & Corroboration
-        # Standard timeline extractors pull from 1 book. Our RAG pipeline pulls from thousands.
-        # We mathematically model corroboration using asymptotic gain (diminishing return).
         sources = event.get('sources', ["Unknown Context"])
         unique_source_count = len(set(sources))
         
-        # 1 source = 0.5 | 2 sources = 0.66 | 4 sources = 0.80
-        source_score = 1.0 - (1.0 / (unique_source_count + 1))
+        # 1 source = 0.0 (uncorroborated) | 2 sources = 0.66 | 4 sources = 0.80
+        source_score = 0.0 if unique_source_count <= 1 else 1.0 - (1.0 / (unique_source_count + 1))
 
         # 3. Temporal Consistency
         # Explores the "fuzziness" of the date extraction. 

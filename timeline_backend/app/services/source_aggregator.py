@@ -55,7 +55,7 @@ def _compute_confidence(
     conflict_flag: bool,
 ) -> ConfidenceMetrics:
     unique_sources = len(set(sources))
-    source_agreement = 1.0 - (1.0 / (unique_sources + 1))
+    source_agreement = 0.0 if unique_sources <= 1 else 1.0 - (1.0 / (unique_sources + 1))
 
     is_precise_date = bool(
         date_normalized != "Unknown" and not date_normalized.endswith("-01-01")

@@ -15,7 +15,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.core.middleware import RateLimitMiddleware
-from app.main import app, wiki_retriever
+from app.main import app, source_aggregator
 from app.services.cache import InMemoryTTLCache
 
 SNAPSHOT_PATH = ROOT_DIR / "metrics" / "metrics_snapshot.json"
@@ -89,7 +89,7 @@ def test_recorded_endpoint_latencies_are_positive_and_endpoints_succeed():
     expected_endpoints = [
         "GET /health",
         "GET /ready",
-        "POST /api/v1/query (mocked Wiki)",
+        "POST /api/v1/query (mocked Aggregator)",
         "POST /api/v1/dataset",
         "GET /api/v1/timelines/{id}",
         "POST /api/v1/extract (legacy)",
@@ -100,15 +100,16 @@ def test_recorded_endpoint_latencies_are_positive_and_endpoints_succeed():
         assert lat[ep]["p50_ms"] > 0
         assert lat[ep]["p95_ms"] >= lat[ep]["p50_ms"]
 
-    mock_wiki = {
+    mock_agg = {
         "topic": "World War II",
         "summary": "Global conflict.",
         "thumbnail": None,
         "images": [],
         "events": [],
+        "facets": {"total_count": 0, "min_year": None, "max_year": None, "available_actors": [], "available_locations": []},
     }
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
         assert client.get("/ready").status_code == 200
-        with patch.object(wiki_retriever, "fetch_historical_data", new=AsyncMock(return_value=mock_wiki)):
+        with patch.object(source_aggregator, "fetch_aggregated_timeline", new=AsyncMock(return_value=mock_agg)):
             assert client.post("/api/v1/query", json={"query": "World War II"}).status_code == 200

@@ -168,6 +168,15 @@ def test_stage_enrich_titles_descriptions_and_causal_links():
     assert enriched[2]["related_to"] == enriched[1]["title"]
 
 
+def test_entity_and_location_filters_skip_months_and_non_places():
+    retriever = WikiRetriever()
+    sent = "In January 1918, Woodrow Wilson addressed Congress in Washington."
+    nouns = retriever._extract_proper_nouns(sent)
+    assert "January" not in nouns
+    assert "Woodrow Wilson" in nouns
+    assert retriever._extract_location(sent) == "Washington"
+
+
 # =====================================================================
 # Async Caching, Parallel Image Filtering & Network Resilience
 # =====================================================================

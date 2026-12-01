@@ -126,10 +126,20 @@ def test_rate_limiter_redis_path_fallback_and_forwarded_ip():
     mock_redis.incr = AsyncMock(side_effect=RuntimeError("Redis down"))
     assert asyncio.run(mw._check_redis("1.2.3.4")) is None
 
-    # X-Forwarded-For extraction
+    # Untrusted client cannot spoof X-Forwarded-For by default
     fake_req = MagicMock()
+    fake_req.client.host = "198.51.100.9"
     fake_req.headers = {"X-Forwarded-For": "203.0.113.5, 10.0.0.1"}
-    assert mw._client_key(fake_req) == "203.0.113.5"
+    assert mw._client_key(fake_req) == "198.51.100.9"
+
+    # Trusted proxy or explicit trust_x_forwarded_for honors X-Forwarded-For
+    mw_trusted = RateLimitMiddleware(
+        app_rl, max_requests=2, window_seconds=60, trusted_proxies=["10.0.0.1"]
+    )
+    proxy_req = MagicMock()
+    proxy_req.client.host = "10.0.0.1"
+    proxy_req.headers = {"X-Forwarded-For": "203.0.113.5, 10.0.0.1"}
+    assert mw_trusted._client_key(proxy_req) == "203.0.113.5"
 
 
 # =====================================================================
@@ -312,3 +322,15 @@ def test_extract_endpoint_success_and_errors():
     ):
         err = client.post("/api/v1/extract", json={"text": "Some text"})
     assert err.status_code == 500
+
+
+def test_ready_returns_503_when_cache_unavailable():
+    with patch("app.main.shared_cache.ping", new=AsyncMock(return_value=False)):
+        resp = client.get("/ready")
+    assert resp.status_code == 503
+    assert "Cache backend unavailable" in resp.json()["detail"]
+
+
+def test_timelines_missing_dataset_returns_404():
+    resp = client.get("/api/v1/timelines/nonexistent-dataset-id")
+    assert resp.status_code == 404

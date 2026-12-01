@@ -49,7 +49,7 @@ ACTION_VERBS = (
     'elected', 'appointed', 'resigned', 'died', 'born', 'discovered',
     'published', 'arrived', 'sailed', 'led', 'fought', 'won', 'lost',
     'withdrew', 'expelled', 'formed', 'dissolved', 'adopted', 'rejected',
-    'succeeded', 'triggered', 'sparked', 'caused', 'resulted', 'killed',
+    'succeeded', 'triggered', 'sparked', 'caused', 'resulted', 'killed', 'executed',
 )
 ACTION_PATTERN = re.compile(r'\b(?:' + '|'.join(re.escape(v) for v in ACTION_VERBS) + r')\b', re.IGNORECASE)
 
@@ -79,6 +79,20 @@ NAMED_MOVEMENT_RE = re.compile(
 SKIP_PROPER_NOUNS = frozenset({
     'the', 'this', 'that', 'these', 'those', 'after', 'before', 'during',
     'however', 'although', 'meanwhile', 'furthermore', 'moreover',
+    'january', 'february', 'march', 'april', 'may', 'june',
+    'july', 'august', 'september', 'october', 'november', 'december',
+    'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+    'many', 'several', 'some', 'most', 'both', 'early', 'late', 'mid',
+    'world', 'war', 'treaty', 'battle', 'empire', 'republic', 'century', 'era',
+    'bce', 'ce', 'ad', 'bc',
+})
+
+SKIP_LOCATIONS = frozenset({
+    'january', 'february', 'march', 'april', 'may', 'june',
+    'july', 'august', 'september', 'october', 'november', 'december',
+    'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+    'world', 'war', 'treaty', 'battle', 'century', 'era', 'time', 'order',
+    'addition', 'response', 'part', 'total', 'general', 'particular',
 })
 
 
@@ -460,11 +474,17 @@ class WikiRetriever:
         return [
             m for m in PROPER_NOUN_RE.findall(sentence)
             if m.lower() not in SKIP_PROPER_NOUNS
+            and m.split()[0].lower() not in SKIP_PROPER_NOUNS
         ][:4]
 
     def _extract_location(self, sentence: str) -> Optional[str]:
-        m = LOCATION_RE.search(sentence)
-        return m.group(1) if m else None
+        for m in LOCATION_RE.finditer(sentence):
+            candidate = m.group(1)
+            first_word = candidate.split()[0].lower()
+            if candidate.lower() in SKIP_LOCATIONS or first_word in SKIP_LOCATIONS:
+                continue
+            return candidate
+        return None
 
 
 # Singleton

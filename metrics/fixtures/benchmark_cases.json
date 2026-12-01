@@ -61,5 +61,52 @@
       "min_expected_events": 3
     }
   ],
-  "legacy_pipeline_text": "In 1776, the Continental Congress declared independence in Philadelphia. In 1789, Parisians stormed the Bastille in Paris. In 1945, World War II ended."
+  "legacy_pipeline_text": "In 1776, the Continental Congress declared independence in Philadelphia. In 1789, Parisians stormed the Bastille in Paris. In 1945, World War II ended.",
+  "multi_source_corroboration_cases": [
+    {
+      "title": "Storming of the Bastille",
+      "description": "Parisians stormed the Bastille fortress in Paris.",
+      "date_normalized": "1789-07-14",
+      "raw_date_string": "July 14, 1789",
+      "source_name": "Wikipedia",
+      "people": ["King Louis XVI"],
+      "locations": ["Paris"]
+    },
+    {
+      "title": "Storming of the Bastille",
+      "description": "Wikidata record for the storming of the Bastille.",
+      "date_normalized": "1789-07-14",
+      "raw_date_string": "1789-07-14",
+      "source_name": "Wikidata",
+      "people": ["King Louis XVI"],
+      "locations": ["Paris"]
+    },
+    {
+      "title": "Execution of King Louis XVI",
+      "description": "King Louis XVI was executed in Paris.",
+      "date_normalized": "1793-01-21",
+      "raw_date_string": "January 21, 1793",
+      "source_name": "Wikipedia",
+      "people": ["King Louis XVI"],
+      "locations": ["Paris"]
+    },
+    {
+      "title": "Execution of King Louis XVI",
+      "description": "Archival record listing 1794 for Louis XVI execution.",
+      "date_normalized": "1794-01-21",
+      "raw_date_string": "1794-01-21",
+      "source_name": "Library of Congress",
+      "people": ["King Louis XVI"],
+      "locations": ["Paris"]
+    },
+    {
+      "title": "Battle of Waterloo",
+      "description": "Napoleon Bonaparte was defeated at Waterloo.",
+      "date_normalized": "1815-06-18",
+      "raw_date_string": "June 18, 1815",
+      "source_name": "OpenAlex",
+      "people": ["Napoleon Bonaparte"],
+      "locations": ["Waterloo"]
+    }
+  ]
 }

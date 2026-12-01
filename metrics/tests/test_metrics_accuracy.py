@@ -152,6 +152,16 @@ def test_dataset_ingestor_and_legacy_pipeline_metrics_match_snapshot():
     assert di["facets_max_year"] == facets.max_year == 1945
     assert di["filtered_1700_1950_count"] == total_filtered == 2
 
+    agnostic_csv = (
+        "event_ts,headline_text,summary_body,org_unit\n"
+        "1969-07-20,Apollo 11 Moon Landing,Neil Armstrong walked on the Moon,NASA\n"
+        "1989-11-09,Fall of Berlin Wall,Berlin Wall opened in Germany,East Germany\n"
+    ).encode("utf-8")
+    agnostic_events, agnostic_facets = ingestor.ingest(agnostic_csv, "db_export.csv")
+    assert di["schema_agnostic_export_events"] == len(agnostic_events) == 2
+    assert di["schema_agnostic_min_year"] == agnostic_facets.min_year
+    assert di["schema_agnostic_max_year"] == agnostic_facets.max_year
+
     pipeline = MasterPipeline()
     legacy_events = pipeline.process_document(fixtures["legacy_pipeline_text"])
     emb = model_store.get_embedding(["test"])
@@ -162,3 +172,45 @@ def test_dataset_ingestor_and_legacy_pipeline_metrics_match_snapshot():
     assert lp["events_extracted"] == len(legacy_events)
     assert lp["embedding_dimension"] == int(emb.shape[1])
     assert lp["embedding_is_zero_vector"] is bool((emb == 0).all())
+
+
+def test_multi_source_aggregator_metrics_match_snapshot():
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from app.services.source_aggregator import SourceAggregator
+    from app.services.sources.base import SourceEvent, SourceResult
+
+    fixtures, acc = _load()
+    agg = SourceAggregator()
+    ms_candidates = [SourceEvent(**item) for item in fixtures["multi_source_corroboration_cases"]]
+    merged = agg._corroborate_and_merge(ms_candidates, scholarly_notes=[])
+
+    corroborated = sum(1 for ev in merged if len(ev.sources) > 1)
+    conflicts = sum(1 for ev in merged if ev.conflict_flag)
+    causal_links = sum(1 for ev in merged if ev.related_to)
+
+    async def _ft_check():
+        ft_agg = SourceAggregator()
+        ft_agg.providers["wikipedia"].fetch = AsyncMock(side_effect=RuntimeError("Simulated Wikipedia 503"))
+        ft_agg.providers["wikidata"].fetch = AsyncMock(
+            return_value=SourceResult(source_name="Wikidata", topic="Test", events=[ms_candidates[1]])
+        )
+        ft_agg.providers["loc"].fetch = AsyncMock(return_value=SourceResult(source_name="Library of Congress"))
+        ft_agg.providers["openalex"].fetch = AsyncMock(return_value=SourceResult(source_name="OpenAlex"))
+        res = await ft_agg.fetch_aggregated_timeline("Test")
+        await ft_agg.close()
+        return len(res["events"])
+
+    surviving = asyncio.run(_ft_check())
+
+    ms = acc["multi_source_aggregator"]
+    assert ms["provider_count"] == len(agg.providers) == 4
+    assert ms["input_candidates"] == len(ms_candidates) == 5
+    assert ms["merged_events"] == len(merged) == 3
+    assert ms["corroborated_events"] == corroborated == 2
+    assert ms["conflicts_detected"] == conflicts == 1
+    assert ms["post_merge_causal_links"] == causal_links == 1
+    assert ms["corroborated_mean_confidence"] > ms["single_source_mean_confidence"]
+    assert ms["corroborated_mean_confidence"] > ms["conflicted_mean_confidence"]
+    assert ms["fault_tolerance_surviving_events_on_provider_error"] == surviving == 1

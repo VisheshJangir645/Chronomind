@@ -1,3 +1,5 @@
+> **Implementation Status Note:** The current production codebase ([README.md](../README.md)) operates as a deterministic multi-source historical corroboration engine (`Wikipedia`, `Wikidata`, `Library of Congress`, `OpenAlex`) and schema-agnostic `DatasetIngestor` on FastAPI, paired with a TanStack Start + Cloudflare Workers Studio UI (`custom frontend/app/`). The ML/graph components described below (`FLAN-T5`, `SentenceTransformers`, `FAISS`, `Neo4j`) are optional or aspirational; see [metrics/REPORT.md](../metrics/REPORT.md) for measured runtime metrics.
+
 # AI Project 
 ## INT428 (ARTIFICIAL INTELLIGENCE ESSENTIALS)
 ## COMPUTER SCIENCE AND ENGINEERING
@@ -256,3 +258,12 @@ I confirm that the information provided above is accurate to the best of my know
 
 **Student Signature:** Vishesh Jangir  
 **Date:** 04.05.2026
+
+---
+
+## Addendum: Verified Production Architecture & Honest Metrics (Updated Nov 2026)
+
+- **Active Backend (`timeline_backend/`):** Asynchronous FastAPI service orchestrating `SourceAggregator` across **4** providers (`Wikipedia`, `Wikidata`, `Library of Congress`, `OpenAlex`) with cross-source corroboration, date conflict detection, `DatasetIngestor` (`CSV`/`TSV`/`JSON`/`JSONL`), `InMemoryTTLCache` (optional Redis), and sliding-window `RateLimitMiddleware`.
+- **Legacy `/api/v1/extract`:** Falls back to deterministic regex + 384-dim zero vectors when optional `requirements-ml.txt` packages (`transformers`, `torch`, `sentence-transformers`, `faiss`, `neo4j`, `spacy`) are not installed.
+- **Frontends:** `timeline_frontend/` (React 18 + Vite 8 + Tailwind CSS) and `custom frontend/app/` (TanStack Start + React 19 + Cloudflare Workers + D1 `chronomind-db`).
+- **Verified Benchmarks:** See [metrics/ChronoMind_Metrics_Report.pdf](file:///d:/projects/chronomind/metrics/ChronoMind_Metrics_Report.pdf) and [metrics/REPORT.md](file:///d:/projects/chronomind/metrics/REPORT.md) (`78/78` app tests + `15` proof tests passing, `75.0%` backend line coverage).

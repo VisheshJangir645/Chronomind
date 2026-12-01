@@ -14,7 +14,7 @@
     "preview": "vite preview",
     "postinstall": "node scripts/verify-install.mjs",
     "check:adapted": "node scripts/check-adaptation.mjs",
-    "test": "bun test tests/*.test.ts",
+    "test": "bun test ./tests",
     "lint": "eslint .",
     "format": "prettier --write .",
     "typecheck": "tsr generate && tsc --noEmit"

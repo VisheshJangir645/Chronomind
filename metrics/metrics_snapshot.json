@@ -1,11 +1,86 @@
 {
-  "generated_at_utc": "2026-11-29T16:59:50.565263+00:00",
+  "generated_at_utc": "2026-12-01T10:28:02.148916+00:00",
   "git": {
-    "total_commits": 11,
+    "total_commits": 26,
     "first_commit_date": "2026-04-11T12:03:50+05:30",
-    "latest_commit_date": "2026-11-28T17:38:13+05:30",
-    "latest_commit_subject": "Add scalable async backend, shared cache, rate limiting, and dataset ingestion API",
+    "latest_commit_date": "2026-12-01T15:46:52+05:30",
+    "latest_commit_subject": "Add progress bar for fetching, dataset upload, and processing operations",
     "commits": [
+      {
+        "sha": "4ef1466",
+        "date": "2026-12-01T15:46:52+05:30",
+        "subject": "Add progress bar for fetching, dataset upload, and processing operations"
+      },
+      {
+        "sha": "151ed07",
+        "date": "2026-12-01T15:29:04+05:30",
+        "subject": "Rename Worker to web for web.chronomind.workers.dev"
+      },
+      {
+        "sha": "88ffb86",
+        "date": "2026-12-01T15:22:01+05:30",
+        "subject": "Wire Format/Hook menus and dataset mode in Studio frontend"
+      },
+      {
+        "sha": "186675d",
+        "date": "2026-12-01T15:17:30+05:30",
+        "subject": "Make DatasetIngestor schema-agnostic for arbitrary CSV/TSV/JSON DB exports"
+      },
+      {
+        "sha": "45881f8",
+        "date": "2026-12-01T15:05:01+05:30",
+        "subject": "Allow guest dataset uploads directly from composer and remove /__auth/login 404 gate"
+      },
+      {
+        "sha": "283bacf",
+        "date": "2026-11-30T13:36:02+05:30",
+        "subject": "Compute dynamic confidence from relevance, fix pre-1000 date false positives, and sort OpenAlex by relevance"
+      },
+      {
+        "sha": "be99c54",
+        "date": "2026-11-30T13:28:39+05:30",
+        "subject": "Remove Generated Archive history UI and /__auth/login 404 gate"
+      },
+      {
+        "sha": "ee29afe",
+        "date": "2026-11-30T13:19:35+05:30",
+        "subject": "Forward client IP to backend, handle 429 gracefully, and gate FNF queries in guest mode"
+      },
+      {
+        "sha": "b3628d1",
+        "date": "2026-11-30T13:07:54+05:30",
+        "subject": "Fix root .gitignore lib/ rule and pin httpx/numpy for CI"
+      },
+      {
+        "sha": "e61b020",
+        "date": "2026-11-30T00:11:21+05:30",
+        "subject": "Add dynamic SVG relationship map, debounced dataset filters, Redis rate limiting, CI workflow, and full test coverage"
+      },
+      {
+        "sha": "3af2a03",
+        "date": "2026-11-30T00:02:48+05:30",
+        "subject": "Add multi-source providers (Wikidata, LoC, OpenAlex), corroboration, conflict detection, and confidence UI"
+      },
+      {
+        "sha": "03b10dc",
+        "date": "2026-11-29T23:47:29+05:30",
+        "subject": "Fix timeline leftmost/rightmost node clipping with horizontal frame padding"
+      },
+      {
+        "sha": "f5f6184",
+        "date": "2026-11-29T23:37:57+05:30",
+        "subject": "Fix Wikimedia User-Agent 403 and standalone Cloudflare /api/user guest fallback"
+      },
+      {
+        "sha": "7f3d4a6",
+        "date": "2026-11-29T23:28:18+05:30",
+        "subject": "Configure wrangler.jsonc with chronomind-db D1 binding and production vars"
+      },
+      {
+        "sha": "0163e1c",
+        "date": "2026-11-29T23:00:11+05:30",
+        "subject": "Integrate custom frontend with ChronoMind backend, add D1 persistence and full test coverage"
+      },
       {
         "sha": "e1fe8e2",
         "date": "2026-11-28T17:38:13+05:30",
@@ -66,14 +141,14 @@
   "codebase": {
     "groups": {
       "backend_app": {
-        "files": 16,
-        "total_lines": 1827,
-        "non_empty_lines": 1527
+        "files": 23,
+        "total_lines": 2833,
+        "non_empty_lines": 2395
       },
       "backend_tests": {
-        "files": 4,
-        "total_lines": 697,
-        "non_empty_lines": 572
+        "files": 5,
+        "total_lines": 1167,
+        "non_empty_lines": 977
       },
       "frontend_src": {
         "files": 8,
@@ -85,14 +160,34 @@
         "total_lines": 76,
         "non_empty_lines": 68
       },
+      "custom_frontend_src": {
+        "files": 113,
+        "total_lines": 13422,
+        "non_empty_lines": 12396
+      },
+      "custom_frontend_tests": {
+        "files": 9,
+        "total_lines": 828,
+        "non_empty_lines": 744
+      },
+      "custom_frontend_migrations": {
+        "files": 3,
+        "total_lines": 53,
+        "non_empty_lines": 48
+      },
+      "github_workflows": {
+        "files": 2,
+        "total_lines": 112,
+        "non_empty_lines": 89
+      },
       "docs": {
         "files": 2,
-        "total_lines": 312,
-        "non_empty_lines": 233
+        "total_lines": 325,
+        "non_empty_lines": 241
       }
     },
-    "total_tracked_source_and_doc_files": 31,
-    "total_tracked_lines": 3492,
+    "total_tracked_source_and_doc_files": 166,
+    "total_tracked_lines": 19396,
     "runtime_packages": {
       "fastapi": true,
       "httpx": true,
@@ -110,36 +205,36 @@
   "tests_and_coverage": {
     "backend_pytest": {
       "exit_code": 0,
-      "passed": 29,
+      "passed": 41,
       "failed": 0,
       "skipped": 0,
-      "duration_seconds": 1.854
+      "duration_seconds": 2.102
     },
     "backend_line_coverage": {
       "method": "python_stdlib_trace",
-      "total_executable_lines": 1372,
-      "total_executed_lines": 946,
-      "overall_coverage_pct": 69.0,
+      "total_executable_lines": 2166,
+      "total_executed_lines": 1595,
+      "overall_coverage_pct": 73.6,
       "modules": {
         "app/core/config.py": {
-          "executable_lines": 20,
-          "executed_lines": 20,
-          "coverage_pct": 100.0
+          "executable_lines": 26,
+          "executed_lines": 25,
+          "coverage_pct": 96.2
         },
         "app/core/middleware.py": {
-          "executable_lines": 47,
-          "executed_lines": 17,
-          "coverage_pct": 36.2
+          "executable_lines": 93,
+          "executed_lines": 54,
+          "coverage_pct": 58.1
         },
         "app/main.py": {
-          "executable_lines": 172,
-          "executed_lines": 63,
-          "coverage_pct": 36.6
+          "executable_lines": 246,
+          "executed_lines": 77,
+          "coverage_pct": 31.3
         },
         "app/schemas.py": {
-          "executable_lines": 56,
-          "executed_lines": 56,
-          "coverage_pct": 100.0
+          "executable_lines": 61,
+          "executed_lines": 60,
+          "coverage_pct": 98.4
         },
         "app/services/cache.py": {
           "executable_lines": 80,
@@ -152,14 +247,14 @@
           "coverage_pct": 85.4
         },
         "app/services/dataset_ingestor.py": {
-          "executable_lines": 211,
-          "executed_lines": 152,
-          "coverage_pct": 72.0
+          "executable_lines": 373,
+          "executed_lines": 298,
+          "coverage_pct": 79.9
         },
         "app/services/date_normalizer.py": {
-          "executable_lines": 93,
-          "executed_lines": 88,
-          "coverage_pct": 94.6
+          "executable_lines": 108,
+          "executed_lines": 102,
+          "coverage_pct": 94.4
         },
         "app/services/embeddings.py": {
           "executable_lines": 36,
@@ -176,15 +271,45 @@
           "executed_lines": 63,
           "coverage_pct": 84.0
         },
+        "app/services/source_aggregator.py": {
+          "executable_lines": 243,
+          "executed_lines": 219,
+          "coverage_pct": 90.1
+        },
+        "app/services/sources/base.py": {
+          "executable_lines": 35,
+          "executed_lines": 35,
+          "coverage_pct": 100.0
+        },
+        "app/services/sources/loc_provider.py": {
+          "executable_lines": 63,
+          "executed_lines": 51,
+          "coverage_pct": 81.0
+        },
+        "app/services/sources/openalex_provider.py": {
+          "executable_lines": 30,
+          "executed_lines": 26,
+          "coverage_pct": 86.7
+        },
+        "app/services/sources/wikidata_provider.py": {
+          "executable_lines": 62,
+          "executed_lines": 62,
+          "coverage_pct": 100.0
+        },
+        "app/services/sources/wikipedia_provider.py": {
+          "executable_lines": 33,
+          "executed_lines": 31,
+          "coverage_pct": 93.9
+        },
         "app/services/temporal.py": {
           "executable_lines": 72,
           "executed_lines": 51,
           "coverage_pct": 70.8
         },
         "app/services/wiki_retriever.py": {
-          "executable_lines": 356,
-          "executed_lines": 244,
-          "coverage_pct": 68.5
+          "executable_lines": 376,
+          "executed_lines": 249,
+          "coverage_pct": 66.2
         }
       }
     },
@@ -193,16 +318,24 @@
       "total": 4,
       "passed": 4,
       "failed": 0,
-      "duration_seconds": 0.123
+      "duration_seconds": 0.111
+    },
+    "custom_frontend_bun_test": {
+      "exit_code": 0,
+      "passed": 37,
+      "failed": 0,
+      "expect_calls": 109,
+      "test_files": 9,
+      "duration_seconds": 0.154
     }
   },
   "accuracy_and_pipelines": {
     "date_normalizer": {
       "total_cases": 24,
-      "exact_matches": 22,
-      "overall_accuracy_pct": 91.7,
+      "exact_matches": 24,
+      "overall_accuracy_pct": 100.0,
       "parseable_cases": 20,
-      "parseable_accuracy_pct": 90.0,
+      "parseable_accuracy_pct": 100.0,
       "relative_date_cases": 2,
       "relative_date_resolution_pct": 0.0,
       "bce_ce_chronological_sort_correct": true
@@ -226,19 +359,19 @@
       "extraction_benchmark": {
         "passages_tested": 2,
         "year_precision": 1.0,
-        "year_recall": 0.8333,
-        "year_f1": 0.9091,
+        "year_recall": 1.0,
+        "year_f1": 1.0,
         "chronological_order_accuracy_pct": 100.0,
-        "total_causal_links_detected": 2,
+        "total_causal_links_detected": 4,
         "passages": [
           {
             "query": "French Revolution",
             "candidates_extracted": 5,
-            "validated_events": 3,
-            "enriched_events": 3,
-            "year_hits": 2,
+            "validated_events": 4,
+            "enriched_events": 4,
+            "year_hits": 3,
             "expected_years": 3,
-            "causal_links_detected": 0
+            "causal_links_detected": 2
           },
           {
             "query": "Julius Caesar",
@@ -258,9 +391,12 @@
       "facets_min_year": -44,
       "facets_max_year": 1945,
       "filtered_1700_1950_count": 2,
+      "schema_agnostic_export_events": 2,
+      "schema_agnostic_min_year": 1,
+      "schema_agnostic_max_year": 1,
       "bulk_1000_rows_ingested": 1000,
-      "bulk_1000_rows_seconds": 0.0113,
-      "throughput_rows_per_second": 88567.7
+      "bulk_1000_rows_seconds": 0.0206,
+      "throughput_rows_per_second": 48560.4
     },
     "legacy_pipeline": {
       "ml_t5_active": false,
@@ -269,6 +405,24 @@
       "events_extracted": 3,
       "embedding_dimension": 384,
       "embedding_is_zero_vector": true
+    },
+    "multi_source_aggregator": {
+      "configured_providers": [
+        "wikipedia",
+        "wikidata",
+        "loc",
+        "openalex"
+      ],
+      "provider_count": 4,
+      "input_candidates": 5,
+      "merged_events": 3,
+      "corroborated_events": 2,
+      "conflicts_detected": 1,
+      "post_merge_causal_links": 1,
+      "corroborated_mean_confidence": 0.807,
+      "single_source_mean_confidence": 0.54,
+      "conflicted_mean_confidence": 0.717,
+      "fault_tolerance_surviving_events_on_provider_error": 1
     }
   },
   "performance_and_scalability": {
@@ -287,39 +441,39 @@
     "endpoint_latencies_ms": {
       "GET /health": {
         "iterations": 10,
-        "mean_ms": 1.89,
-        "p50_ms": 1.71,
-        "p95_ms": 3.01
+        "mean_ms": 2.0,
+        "p50_ms": 1.79,
+        "p95_ms": 3.89
       },
       "GET /ready": {
         "iterations": 10,
-        "mean_ms": 1.73,
-        "p50_ms": 1.58,
-        "p95_ms": 2.71
+        "mean_ms": 1.99,
+        "p50_ms": 1.93,
+        "p95_ms": 2.68
       },
-      "POST /api/v1/query (mocked Wiki)": {
+      "POST /api/v1/query (mocked Aggregator)": {
         "iterations": 10,
-        "mean_ms": 1.95,
-        "p50_ms": 1.84,
-        "p95_ms": 2.81
+        "mean_ms": 2.34,
+        "p50_ms": 2.25,
+        "p95_ms": 3.3
       },
       "POST /api/v1/dataset": {
         "iterations": 10,
-        "mean_ms": 2.55,
-        "p50_ms": 2.21,
-        "p95_ms": 4.18
+        "mean_ms": 2.94,
+        "p50_ms": 2.77,
+        "p95_ms": 4.06
       },
       "GET /api/v1/timelines/{id}": {
         "iterations": 10,
-        "mean_ms": 1.89,
-        "p50_ms": 1.71,
-        "p95_ms": 2.83
+        "mean_ms": 2.01,
+        "p50_ms": 1.99,
+        "p95_ms": 2.2
       },
       "POST /api/v1/extract (legacy)": {
         "iterations": 10,
-        "mean_ms": 2.33,
-        "p50_ms": 2.08,
-        "p95_ms": 3.14
+        "mean_ms": 2.78,
+        "p50_ms": 2.64,
+        "p95_ms": 4.2
       }
     }
   },
@@ -341,5 +495,14 @@
         "gzip_bytes": 475
       }
     }
+  },
+  "custom_frontend_build": {
+    "wrangler_config_exists": true,
+    "d1_migrations_count": 3,
+    "dist_client_exists": true,
+    "dist_client_file_count": 35,
+    "dist_client_raw_bytes": 1757988,
+    "dist_server_exists": true,
+    "dist_server_bytes": 2636789
   }
 }

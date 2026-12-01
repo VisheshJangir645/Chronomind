@@ -229,3 +229,49 @@ def test_source_aggregator_post_merge_related_to_and_source_subset():
     assert payload["events"][1]["title"] == "Treaty of Versailles"
     # Shared location ("Paris") triggers post-merge related_to link
     assert payload["events"][1]["related_to"] == "Paris Peace Conference"
+
+
+def test_wikipedia_provider_adapts_wiki_retriever_and_computes_dynamic_confidence():
+    from unittest.mock import patch
+    from app.services.sources.wikipedia_provider import WikipediaProvider
+
+    provider = WikipediaProvider()
+    client = AsyncMock(spec=httpx.AsyncClient)
+
+    mock_data = {
+        "topic": "French Revolution",
+        "summary": "A period of radical political and societal change in France.",
+        "thumbnail": "https://example.org/thumb.jpg",
+        "images": ["https://example.org/img1.jpg"],
+        "events": [
+            {
+                "title": "Storming of the Bastille",
+                "description": "Parisians stormed the Bastille.",
+                "date": "1789-07-14",
+                "people": ["King Louis XVI"],
+                "location": "Paris",
+                "relevance_score": 0.9,
+                "related_to": None,
+            },
+            {
+                "title": "Estates-General",
+                "description": "Estates-General convened.",
+                "date": "1789-05-05",
+                "people": [],
+                "location": None,
+                "relevance_score": None,
+                "related_to": None,
+            },
+        ],
+    }
+
+    with patch("app.services.sources.wikipedia_provider.wiki_retriever.fetch_historical_data", new=AsyncMock(return_value=mock_data)):
+        result = asyncio.run(provider.fetch("French Revolution", client))
+
+    assert result.topic == "French Revolution"
+    assert result.thumbnail == "https://example.org/thumb.jpg"
+    assert len(result.events) == 2
+    assert result.events[0].model_probability == 0.9
+    assert result.events[0].locations == ["Paris"]
+    assert result.events[1].model_probability == 0.75
+    assert result.events[1].locations == []

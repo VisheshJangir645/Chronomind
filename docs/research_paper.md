@@ -1,3 +1,5 @@
+> **Implementation Status Note:** This paper documents the original cascaded ML/graph design proposal. The active production implementation in this repository uses deterministic multi-source retrieval (`SourceAggregator` across Wikipedia, Wikidata, Library of Congress, and OpenAlex) and a schema-agnostic `DatasetIngestor` on FastAPI + Cloudflare Workers (`custom frontend/app/`). See [metrics/REPORT.md](../metrics/REPORT.md) for measured benchmarks and an audit against this proposal.
+
 # ChronoMind: A Cascaded Machine Learning Architecture for Extractive Historical Timeline Generation
 
 **Abstract**  

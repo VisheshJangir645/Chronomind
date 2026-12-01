@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 from typing import Optional, Tuple
 from dateutil import parser as du_parser
 
@@ -121,8 +122,8 @@ def normalize_date_string(raw_value: str) -> Tuple[str, Optional[int]]:
 
     # 5. python-dateutil for natural dates (e.g., "July 4, 1776", "18 Jun 1815")
     try:
-        parsed = du_parser.parse(text, fuzzy=True)
-        return parsed.strftime("%Y-%m-%d"), parsed.year
+        parsed = du_parser.parse(text, fuzzy=True, default=datetime(1, 1, 1))
+        return f"{parsed.year:04d}-{parsed.month:02d}-{parsed.day:02d}", parsed.year
     except Exception:
         pass
 

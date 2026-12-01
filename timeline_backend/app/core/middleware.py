@@ -3,7 +3,7 @@ import logging
 import time
 import uuid
 from collections import defaultdict, deque
-from typing import Deque, Dict, Optional
+from typing import Deque, Dict, Iterable, Optional
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
@@ -37,10 +37,14 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         max_requests: int = 120,
         window_seconds: int = 60,
         redis_url: Optional[str] = None,
+        trust_x_forwarded_for: bool = False,
+        trusted_proxies: Optional[Iterable[str]] = None,
     ):
         super().__init__(app)
         self.max_requests = max_requests
         self.window_seconds = window_seconds
+        self.trust_x_forwarded_for = trust_x_forwarded_for
+        self.trusted_proxies = frozenset(trusted_proxies or ())
         self._hits: Dict[str, Deque[float]] = defaultdict(deque)
         self._lock = asyncio.Lock()
         self._redis = None
@@ -53,10 +57,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 logger.warning("REDIS_URL set but redis package not installed; using in-memory rate limiting.")
 
     def _client_key(self, request: Request) -> str:
-        forwarded = request.headers.get("X-Forwarded-For")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-        return request.client.host if request.client else "unknown"
+        peer = request.client.host if request.client else "unknown"
+        if self.trust_x_forwarded_for or peer in self.trusted_proxies:
+            forwarded = request.headers.get("X-Forwarded-For")
+            if forwarded:
+                return forwarded.split(",")[0].strip()
+        return peer
 
     async def _check_redis(self, key: str) -> Optional[int]:
         """Returns retry_after seconds if rate-limited, 0 if allowed, or None on Redis error."""

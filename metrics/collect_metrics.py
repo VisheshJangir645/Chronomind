@@ -35,6 +35,7 @@ from unittest.mock import AsyncMock, patch
 ROOT_DIR = Path(__file__).resolve().parent.parent
 BACKEND_DIR = ROOT_DIR / "timeline_backend"
 FRONTEND_DIR = ROOT_DIR / "timeline_frontend"
+CUSTOM_FRONTEND_DIR = ROOT_DIR / "custom frontend" / "app"
 METRICS_DIR = ROOT_DIR / "metrics"
 FIXTURES_PATH = METRICS_DIR / "fixtures" / "benchmark_cases.json"
 SNAPSHOT_PATH = METRICS_DIR / "metrics_snapshot.json"
@@ -80,6 +81,10 @@ def collect_codebase_metrics() -> Dict[str, Any]:
         "backend_tests": (BACKEND_DIR / "tests", {".py"}),
         "frontend_src": (FRONTEND_DIR / "src", {".js", ".jsx", ".css"}),
         "frontend_tests": (FRONTEND_DIR / "tests", {".js", ".mjs"}),
+        "custom_frontend_src": (CUSTOM_FRONTEND_DIR / "src", {".ts", ".tsx", ".css"}),
+        "custom_frontend_tests": (CUSTOM_FRONTEND_DIR / "tests", {".ts", ".tsx"}),
+        "custom_frontend_migrations": (CUSTOM_FRONTEND_DIR / "migrations", {".sql"}),
+        "github_workflows": (ROOT_DIR / ".github" / "workflows", {".yml", ".yaml"}),
         "docs": (ROOT_DIR / "docs", {".md"}),
     }
 
@@ -223,6 +228,21 @@ def collect_test_and_coverage_metrics() -> Dict[str, Any]:
     fe_pass = re.search(r"pass\s+(\d+)", node_proc.stdout)
     fe_fail = re.search(r"fail\s+(\d+)", node_proc.stdout)
 
+    # 4. Run custom frontend Bun tests
+    t2 = time.perf_counter()
+    bun_proc = subprocess.run(
+        ["bun", "run", "test"],
+        cwd=CUSTOM_FRONTEND_DIR,
+        capture_output=True,
+        text=True,
+    )
+    bun_duration_s = round(time.perf_counter() - t2, 3)
+    bun_combined = (bun_proc.stdout or "") + "\n" + (bun_proc.stderr or "")
+    bun_pass = re.search(r"(\d+)\s+pass", bun_combined)
+    bun_fail = re.search(r"(\d+)\s+fail", bun_combined)
+    bun_expects = re.search(r"(\d+)\s+expect\(\)\s+calls", bun_combined)
+    bun_files = re.search(r"across\s+(\d+)\s+files", bun_combined)
+
     return {
         "backend_pytest": {
             "exit_code": pytest_proc.returncode,
@@ -246,6 +266,14 @@ def collect_test_and_coverage_metrics() -> Dict[str, Any]:
             "passed": int(fe_pass.group(1)) if fe_pass else 0,
             "failed": int(fe_fail.group(1)) if fe_fail else 0,
             "duration_seconds": frontend_duration_s,
+        },
+        "custom_frontend_bun_test": {
+            "exit_code": bun_proc.returncode,
+            "passed": int(bun_pass.group(1)) if bun_pass else 0,
+            "failed": int(bun_fail.group(1)) if bun_fail else 0,
+            "expect_calls": int(bun_expects.group(1)) if bun_expects else 0,
+            "test_files": int(bun_files.group(1)) if bun_files else 0,
+            "duration_seconds": bun_duration_s,
         },
     }
 
@@ -371,6 +399,14 @@ def collect_accuracy_metrics(fixtures: Dict[str, Any]) -> Dict[str, Any]:
     events_data, facets = ingestor.ingest(csv_payload, "history.csv")
     filtered, total_filtered = ingestor.filter_and_paginate(events_data, start_year=1700, end_year=1950)
 
+    # Schema-agnostic arbitrary DB export test
+    agnostic_csv = (
+        "event_ts,headline_text,summary_body,org_unit\n"
+        "1969-07-20,Apollo 11 Moon Landing,Neil Armstrong walked on the Moon,NASA\n"
+        "1989-11-09,Fall of Berlin Wall,Berlin Wall opened in Germany,East Germany\n"
+    ).encode("utf-8")
+    agnostic_events, agnostic_facets = ingestor.ingest(agnostic_csv, "db_export.csv")
+
     # 1,000-row ingestion throughput
     bulk_rows = [
         f"{1000 + i}-01-01,Event {i},Historical event number {i},Actor {i % 20},City {i % 10}"
@@ -385,6 +421,39 @@ def collect_accuracy_metrics(fixtures: Dict[str, Any]) -> Dict[str, Any]:
     pipeline = MasterPipeline()
     legacy_events = pipeline.process_document(fixtures["legacy_pipeline_text"])
     sample_emb = model_store.get_embedding(["test"])
+
+    # 6. Multi-Source Aggregator (corroboration, conflict detection, confidence, fault tolerance)
+    from app.services.source_aggregator import SourceAggregator
+    from app.services.sources.base import SourceEvent, SourceResult
+
+    agg = SourceAggregator()
+    ms_candidates = [SourceEvent(**item) for item in fixtures["multi_source_corroboration_cases"]]
+    merged = agg._corroborate_and_merge(ms_candidates, scholarly_notes=[])
+    corroborated_count = sum(1 for ev in merged if len(ev.sources) > 1)
+    conflict_count = sum(1 for ev in merged if ev.conflict_flag)
+    causal_linked_count = sum(1 for ev in merged if ev.related_to)
+    corroborated_scores = [ev.confidence.overall_score for ev in merged if len(ev.sources) > 1 and not ev.conflict_flag and ev.confidence]
+    single_source_scores = [ev.confidence.overall_score for ev in merged if len(ev.sources) == 1 and ev.confidence]
+    conflicted_scores = [ev.confidence.overall_score for ev in merged if ev.conflict_flag and ev.confidence]
+
+    # Fault tolerance test: 1 provider raises, 1 returns an event
+    async def _fault_tolerance_check():
+        ft_agg = SourceAggregator()
+        ft_agg.providers["wikipedia"].fetch = AsyncMock(side_effect=RuntimeError("Simulated Wikipedia 503"))
+        ft_agg.providers["wikidata"].fetch = AsyncMock(
+            return_value=SourceResult(
+                source_name="Wikidata",
+                topic="Test Topic",
+                events=[ms_candidates[1]],
+            )
+        )
+        ft_agg.providers["loc"].fetch = AsyncMock(return_value=SourceResult(source_name="Library of Congress"))
+        ft_agg.providers["openalex"].fetch = AsyncMock(return_value=SourceResult(source_name="OpenAlex"))
+        res = await ft_agg.fetch_aggregated_timeline("Test Topic")
+        await ft_agg.close()
+        return len(res["events"])
+
+    ft_surviving_events = asyncio.run(_fault_tolerance_check())
 
     return {
         "date_normalizer": {
@@ -433,6 +502,9 @@ def collect_accuracy_metrics(fixtures: Dict[str, Any]) -> Dict[str, Any]:
             "facets_min_year": facets.min_year,
             "facets_max_year": facets.max_year,
             "filtered_1700_1950_count": total_filtered,
+            "schema_agnostic_export_events": len(agnostic_events),
+            "schema_agnostic_min_year": agnostic_facets.min_year,
+            "schema_agnostic_max_year": agnostic_facets.max_year,
             "bulk_1000_rows_ingested": len(bulk_events),
             "bulk_1000_rows_seconds": round(bulk_elapsed, 4),
             "throughput_rows_per_second": round(len(bulk_events) / bulk_elapsed, 1),
@@ -445,6 +517,19 @@ def collect_accuracy_metrics(fixtures: Dict[str, Any]) -> Dict[str, Any]:
             "embedding_dimension": int(sample_emb.shape[1]),
             "embedding_is_zero_vector": bool((sample_emb == 0).all()),
         },
+        "multi_source_aggregator": {
+            "configured_providers": list(agg.providers.keys()),
+            "provider_count": len(agg.providers),
+            "input_candidates": len(ms_candidates),
+            "merged_events": len(merged),
+            "corroborated_events": corroborated_count,
+            "conflicts_detected": conflict_count,
+            "post_merge_causal_links": causal_linked_count,
+            "corroborated_mean_confidence": round(statistics.mean(corroborated_scores), 3) if corroborated_scores else 0.0,
+            "single_source_mean_confidence": round(statistics.mean(single_source_scores), 3) if single_source_scores else 0.0,
+            "conflicted_mean_confidence": round(statistics.mean(conflicted_scores), 3) if conflicted_scores else 0.0,
+            "fault_tolerance_surviving_events_on_provider_error": ft_surviving_events,
+        },
     }
 
 
@@ -452,7 +537,7 @@ def collect_performance_metrics() -> Dict[str, Any]:
     from fastapi.testclient import TestClient
 
     from app.core.middleware import RateLimitMiddleware
-    from app.main import app, shared_cache, wiki_retriever
+    from app.main import app, shared_cache, source_aggregator
     from app.services.cache import InMemoryTTLCache
 
     # 1. Cache benchmark
@@ -476,22 +561,32 @@ def collect_performance_metrics() -> Dict[str, Any]:
     cache_hits, cache_misses, cache_eviction_ok = asyncio.run(_cache_bench())
 
     # 2. API endpoint latencies via TestClient (mocking external Wikipedia call)
-    mock_wiki_payload = {
+    mock_agg_payload = {
         "topic": "World War II",
         "summary": "Global conflict from 1939 to 1945.",
         "thumbnail": None,
         "images": [],
         "events": [
             {
-                "date": "1939-09-01",
+                "id": "bench-1",
                 "title": "Invasion of Poland",
                 "description": "Germany invaded Poland in 1939.",
+                "date_normalized": "1939-09-01",
+                "raw_date_string": "1939-09-01",
                 "people": ["Germany"],
-                "location": "Poland",
+                "locations": ["Poland"],
                 "relevance_score": 0.91,
                 "related_to": None,
+                "sources": ["Wikipedia", "Wikidata"],
             }
         ],
+        "facets": {
+            "total_count": 1,
+            "min_year": 1939,
+            "max_year": 1939,
+            "available_actors": ["Germany"],
+            "available_locations": ["Poland"],
+        },
     }
 
     latencies_ms: Dict[str, Dict[str, float]] = {}
@@ -522,8 +617,8 @@ def collect_performance_metrics() -> Dict[str, Any]:
         _measure("GET /health", lambda: client.get("/health"))
         _measure("GET /ready", lambda: client.get("/ready"))
 
-        with patch.object(wiki_retriever, "fetch_historical_data", new=AsyncMock(return_value=mock_wiki_payload)):
-            _measure("POST /api/v1/query (mocked Wiki)", lambda: client.post("/api/v1/query", json={"query": "World War II"}))
+        with patch.object(source_aggregator, "fetch_aggregated_timeline", new=AsyncMock(return_value=mock_agg_payload)):
+            _measure("POST /api/v1/query (mocked Aggregator)", lambda: client.post("/api/v1/query", json={"query": "World War II"}))
 
         csv_bytes = b"date,title,description\n1776-07-04,Independence,US Independence\n"
         ds_resp = client.post("/api/v1/dataset", files={"file": ("sample.csv", csv_bytes, "text/csv")})
@@ -609,6 +704,27 @@ def collect_frontend_metrics() -> Dict[str, Any]:
     }
 
 
+def collect_custom_frontend_metrics() -> Dict[str, Any]:
+    dist_client = CUSTOM_FRONTEND_DIR / "dist" / "client"
+    dist_server = CUSTOM_FRONTEND_DIR / "dist" / "server" / "server.js"
+    wrangler_cfg = CUSTOM_FRONTEND_DIR / "wrangler.jsonc"
+    migrations = list((CUSTOM_FRONTEND_DIR / "migrations").glob("*.sql")) if (CUSTOM_FRONTEND_DIR / "migrations").exists() else []
+
+    client_files = [f for f in dist_client.rglob("*") if f.is_file()] if dist_client.exists() else []
+    client_raw_bytes = sum(f.stat().st_size for f in client_files)
+    server_bytes = dist_server.stat().st_size if dist_server.exists() else 0
+
+    return {
+        "wrangler_config_exists": wrangler_cfg.exists(),
+        "d1_migrations_count": len(migrations),
+        "dist_client_exists": dist_client.exists(),
+        "dist_client_file_count": len(client_files),
+        "dist_client_raw_bytes": client_raw_bytes,
+        "dist_server_exists": dist_server.exists(),
+        "dist_server_bytes": server_bytes,
+    }
+
+
 def main() -> None:
     fixtures = json.loads(FIXTURES_PATH.read_text(encoding="utf-8"))
 
@@ -620,6 +736,7 @@ def main() -> None:
         "accuracy_and_pipelines": collect_accuracy_metrics(fixtures),
         "performance_and_scalability": collect_performance_metrics(),
         "frontend_build": collect_frontend_metrics(),
+        "custom_frontend_build": collect_custom_frontend_metrics(),
     }
 
     SNAPSHOT_PATH.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
