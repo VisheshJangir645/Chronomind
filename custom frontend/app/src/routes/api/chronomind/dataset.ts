@@ -1,5 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ChronoMindApiError, uploadChronoMindDataset } from "@/lib/chronomind.server";
+import {
+  ChronoMindApiError,
+  uploadChronoMindDataset,
+  uploadChronoMindDatasetStream,
+} from "@/lib/chronomind.server";
 import { validateUploadRequestHeaders } from "@/lib/upload-request-security";
 
 const MAX_DATASET_BYTES = 10 * 1024 * 1024;
@@ -49,6 +53,11 @@ export const Route = createFileRoute("/api/chronomind/dataset")({
             request.headers.get("cf-connecting-ip")?.trim() ??
             request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
             undefined;
+
+          const stream = url.searchParams.get("stream") === "1";
+          if (stream) {
+            return await uploadChronoMindDatasetStream(form, page, pageSize, clientIp);
+          }
 
           const data = await uploadChronoMindDataset(form, page, pageSize, clientIp);
           return Response.json(data);

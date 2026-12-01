@@ -112,6 +112,50 @@ export function uploadChronoMindDataset(
   );
 }
 
+export async function uploadChronoMindDatasetStream(
+  formData: FormData,
+  page = 1,
+  pageSize = 25,
+  clientIp?: string,
+): Promise<Response> {
+  const { chronomindApiUrl } = getServerConfig();
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  const headers = new Headers();
+  if (clientIp) {
+    headers.set("X-Forwarded-For", clientIp);
+  }
+
+  const upstream = await fetch(`${chronomindApiUrl}/api/v1/dataset/stream?${params.toString()}`, {
+    method: "POST",
+    body: formData,
+    headers,
+  });
+
+  if (!upstream.ok) {
+    let detail = `ChronoMind API request failed (${upstream.status})`;
+    try {
+      const errBody = (await upstream.json()) as { detail?: string };
+      if (typeof errBody.detail === "string" && errBody.detail.trim() !== "") {
+        detail = errBody.detail;
+      }
+    } catch {
+      // Ignore non-JSON error
+    }
+    throw new ChronoMindApiError(detail, upstream.status);
+  }
+
+  return new Response(upstream.body, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-cache",
+    },
+  });
+}
+
 export function fetchDatasetTimeline(
   params: TimelineFilterParams,
   clientIp?: string,

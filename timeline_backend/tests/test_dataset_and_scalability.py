@@ -159,3 +159,62 @@ def test_dataset_ingestor_guardrails_size_and_row_limits(monkeypatch):
     csv_3_rows = b"date,title\n1900,A\n1901,B\n1902,C\n"
     with pytest.raises(ValueError, match="maximum row limit"):
         ingestor.ingest(csv_3_rows, "many.csv")
+
+
+def test_big_dataset_realtime_progress_streaming():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    total_rows = 3000
+    lines = ["event_year,headline,summary,participants,region,archive_source"]
+    for i in range(total_rows):
+        year = 1000 + (i % 1000)
+        lines.append(
+            f"{year},Event #{i} Record,Historical chronicle entry {i} in Europe,Leader {i % 25},Europe,Archive {i % 3}"
+        )
+    big_csv = "\n".join(lines).encode("utf-8")
+
+    # 1. Direct DatasetIngestor progress callbacks
+    progress_events = []
+    ingestor = DatasetIngestor()
+    events, facets = ingestor.ingest(
+        big_csv,
+        "big_history_3000.csv",
+        on_progress=lambda info: progress_events.append(info),
+    )
+    assert len(events) == total_rows
+    assert facets.total_count == total_rows
+    assert len(progress_events) >= 20
+    percentages = [p["percent"] for p in progress_events]
+    assert percentages == sorted(percentages)
+    assert percentages[0] == 5
+    assert percentages[-1] == 100
+
+    # 2. Streaming NDJSON endpoint (/api/v1/dataset/stream)
+    with TestClient(app) as client:
+        with client.stream(
+            "POST",
+            "/api/v1/dataset/stream?page=1&page_size=25",
+            files={"file": ("big_history_3000.csv", big_csv, "text/csv")},
+        ) as resp:
+            assert resp.status_code == 200
+            chunks = [json.loads(line) for line in resp.iter_lines() if line.strip()]
+
+    stream_progress = [c for c in chunks if c.get("type") == "progress"]
+    stream_results = [c for c in chunks if c.get("type") == "result"]
+    assert len(stream_progress) >= 20
+    assert stream_progress[-1]["percent"] == 100
+    assert stream_progress[-1]["processed"] == total_rows
+    assert stream_progress[-1]["total"] == total_rows
+    assert len(stream_results) == 1
+    result_data = stream_results[0]["data"]
+    assert result_data["total_count"] == total_rows
+    assert len(result_data["events"]) == 25
+    assert result_data["facets"]["detected_columns"] == [
+        "event_year",
+        "headline",
+        "summary",
+        "participants",
+        "region",
+        "archive_source",
+    ]

@@ -6,7 +6,7 @@ import {
   formatYearLabel,
   parseDateKey,
 } from "../src/components/chronomind-workspace";
-import { uploadDatasetFile } from "../src/lib/chronomind.browser";
+import { parseDatasetNdjsonBuffer, uploadDatasetFile } from "../src/lib/chronomind.browser";
 import {
   ChronoMindApiError,
   extractChronoMindText,
@@ -19,10 +19,12 @@ import type { TimelineResponse } from "../src/lib/chronomind.types";
 import { Route as DatasetUploadRoute } from "../src/routes/api/chronomind/dataset";
 
 const originalFetch = globalThis.fetch;
+const originalXhr = globalThis.XMLHttpRequest;
 const originalApiUrl = process.env.CHRONOMIND_API_URL;
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  globalThis.XMLHttpRequest = originalXhr;
   if (originalApiUrl === undefined) {
     delete process.env.CHRONOMIND_API_URL;
   } else {
@@ -199,6 +201,75 @@ describe("ChronoMind browser upload helper (chronomind.browser.ts)", () => {
     globalThis.fetch = (async () =>
       new Response(JSON.stringify({ detail: "Invalid CSV" }), { status: 400 })) as typeof fetch;
     await expect(uploadDatasetFile(file)).rejects.toThrow("Invalid CSV");
+  });
+
+  test("uploadDatasetFile streams real-time progress for a big dataset via NDJSON", async () => {
+    const rows = Array.from(
+      { length: 3000 },
+      (_, i) => `${1000 + (i % 1000)},Event #${i},Chronicle entry ${i},Leader ${i % 20},Europe`,
+    );
+    const bigCsv = `year,title,description,people,locations\n${rows.join("\n")}`;
+    const bigFile = new File([bigCsv], "big_3000.csv", { type: "text/csv" });
+
+    const finalPayload = makeTimeline("big_3000.csv", "ds-big-3000");
+    finalPayload.total_count = 3000;
+
+    const progressLog: Array<{ pct: number; msg?: string }> = [];
+
+    class MockStreamXHR {
+      status = 200;
+      responseText = "";
+      upload: {
+        onprogress?: (ev: { lengthComputable: boolean; loaded: number; total: number }) => void;
+        onload?: () => void;
+      } = {};
+      onprogress?: () => void;
+      onload?: () => void;
+      onerror?: () => void;
+      openedUrl = "";
+
+      open(_method: string, url: string) {
+        this.openedUrl = url;
+      }
+
+      send() {
+        const halfBytes = Math.floor(bigFile.size / 2);
+        this.upload.onprogress?.({ lengthComputable: true, loaded: halfBytes, total: bigFile.size });
+        this.upload.onprogress?.({ lengthComputable: true, loaded: bigFile.size, total: bigFile.size });
+        this.upload.onload?.();
+
+        const chunk1 = `${JSON.stringify({ type: "progress", percent: 15, message: "Inferred 5 columns across 3,000 rows..." })}\n`;
+        const chunk2 = `${JSON.stringify({ type: "progress", percent: 52, message: "Processing 1,500 / 3,000 rows..." })}\n`;
+        const chunk3 = `${JSON.stringify({ type: "progress", percent: 90, message: "Processing 3,000 / 3,000 rows..." })}\n${JSON.stringify({ type: "result", data: finalPayload })}\n`;
+
+        this.responseText += chunk1;
+        this.onprogress?.();
+        this.responseText += chunk2;
+        this.onprogress?.();
+        this.responseText += chunk3;
+        this.onload?.();
+      }
+    }
+
+    globalThis.XMLHttpRequest = MockStreamXHR as unknown as typeof XMLHttpRequest;
+
+    const result = await uploadDatasetFile(bigFile, {
+      onProgress: (pct, msg) => progressLog.push({ pct, msg }),
+    });
+
+    expect(result.dataset_id).toBe("ds-big-3000");
+    expect(result.total_count).toBe(3000);
+    expect(progressLog.length).toBeGreaterThanOrEqual(6);
+    expect(progressLog[progressLog.length - 1]).toEqual({ pct: 100, msg: "Dataset ready." });
+    expect(progressLog.some((p) => p.msg?.includes("1,500 / 3,000 rows"))).toBe(true);
+
+    // Also verify partial NDJSON line buffering
+    const partial = '{"type":"progress","percent":40}\n{"type":"pro';
+    const first = parseDatasetNdjsonBuffer(partial, 0, false);
+    expect(first.events).toHaveLength(1);
+    const second = parseDatasetNdjsonBuffer(`${partial}gress","percent":80}\n`, first.nextOffset, false);
+    expect(second.events).toHaveLength(1);
+    expect(second.events[0]).toMatchObject({ type: "progress", percent: 80 });
   });
 });
 

@@ -3,7 +3,7 @@ import io
 import json
 import uuid
 from collections import Counter
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.core.config import settings
 from app.schemas import ChronoEvent, ColumnMapping, ConfidenceMetrics, DatasetFacets
@@ -233,18 +233,40 @@ class DatasetIngestor:
         filename: str,
         mapping: Optional[ColumnMapping] = None,
         source_name: Optional[str] = None,
+        on_progress: Optional[Callable[[Dict[str, Any]], None]] = None,
     ) -> Tuple[List[Dict[str, Any]], DatasetFacets]:
+        def emit(stage: str, processed: int, total: int, percent: int, message: str) -> None:
+            if on_progress is not None:
+                on_progress({
+                    "stage": stage,
+                    "processed": processed,
+                    "total": total,
+                    "percent": percent,
+                    "message": message,
+                })
+
+        emit("parsing", 0, 0, 5, f"Parsing {filename or 'dataset'}...")
         rows = self.parse_raw_bytes(content, filename)
         if not rows:
+            emit("complete", 0, 0, 100, "No rows found.")
             return [], DatasetFacets(total_count=0)
 
+        total_rows = len(rows)
         col_map, all_cols = self._resolve_mapping(rows, mapping)
+        emit(
+            "schema",
+            0,
+            total_rows,
+            15,
+            f"Inferred {len(all_cols)} columns across {total_rows:,} rows...",
+        )
         mapped_cols = {c for c in col_map.values() if c is not None}
         default_source = source_name or filename or "Uploaded Dataset"
         seen = set()
         normalized_events: List[Dict[str, Any]] = []
+        progress_step = max(1, total_rows // 20)
 
-        for row in rows:
+        for idx, row in enumerate(rows, start=1):
             raw_date = str(row.get(col_map["date"], "") or "").strip() if col_map["date"] else ""
             raw_title = str(row.get(col_map["title"], "") or "").strip() if col_map["title"] else ""
             raw_desc = str(row.get(col_map["description"], "") or "").strip() if col_map["description"] else ""
@@ -329,6 +351,11 @@ class DatasetIngestor:
                 "related_to": None,
             })
 
+            if idx % progress_step == 0 or idx == total_rows:
+                pct = 15 + int((idx / total_rows) * 75)
+                emit("processing", idx, total_rows, pct, f"Processing {idx:,} / {total_rows:,} rows...")
+
+        emit("indexing", total_rows, total_rows, 95, f"Sorting & linking {len(normalized_events):,} events...")
         # Chronological sort (BCE negative years before CE)
         normalized_events.sort(key=lambda ev: date_sort_key(ev["date_normalized"]))
 
@@ -343,6 +370,7 @@ class DatasetIngestor:
                 curr["related_to"] = prev["title"]
 
         facets = self.compute_facets(normalized_events, detected_columns=all_cols)
+        emit("complete", total_rows, total_rows, 100, f"Indexed {len(normalized_events):,} events.")
         return normalized_events, facets
 
     def compute_facets(

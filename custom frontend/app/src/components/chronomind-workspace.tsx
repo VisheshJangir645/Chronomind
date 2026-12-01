@@ -202,22 +202,22 @@ function ProcessingProgressBar({
   label?: string | null;
   progress?: number | null;
 }) {
-  const [simulated, setSimulated] = useState(() => progress ?? 12);
+  const [simulated, setSimulated] = useState(() => progress ?? 10);
+  const hasRealProgress = progress != null;
 
   useEffect(() => {
+    if (hasRealProgress) return undefined;
     const timer = setInterval(() => {
       setSimulated((prev) => {
-        const floor = progress ?? 0;
-        const base = Math.max(prev, floor);
-        if (base >= 92) return base;
-        const step = base < 45 ? 7 : base < 75 ? 4 : 1.5;
-        return Math.min(92, +(base + step).toFixed(1));
+        if (prev >= 90) return prev;
+        const step = prev < 45 ? 6 : prev < 75 ? 3 : 1;
+        return Math.min(90, prev + step);
       });
-    }, 260);
+    }, 300);
     return () => clearInterval(timer);
-  }, [progress]);
+  }, [hasRealProgress]);
 
-  const pct = Math.min(100, Math.max(4, Math.round(Math.max(simulated, progress ?? 0))));
+  const pct = Math.min(100, Math.max(0, Math.round(hasRealProgress ? progress : simulated)));
   const statusText = label?.trim() || "Fetching & processing historical records...";
 
   return (
