@@ -16,8 +16,8 @@ Outputs: metrics/metrics_snapshot.json
 
 from __future__ import annotations
 
+import ast
 import asyncio
-import gzip
 import importlib
 import json
 import os
@@ -25,8 +25,8 @@ import re
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
-import trace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
@@ -34,7 +34,6 @@ from unittest.mock import AsyncMock, patch
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 BACKEND_DIR = ROOT_DIR / "timeline_backend"
-FRONTEND_DIR = ROOT_DIR / "timeline_frontend"
 CUSTOM_FRONTEND_DIR = ROOT_DIR / "custom frontend" / "app"
 METRICS_DIR = ROOT_DIR / "metrics"
 FIXTURES_PATH = METRICS_DIR / "fixtures" / "benchmark_cases.json"
@@ -79,8 +78,6 @@ def collect_codebase_metrics() -> Dict[str, Any]:
     groups = {
         "backend_app": (BACKEND_DIR / "app", {".py"}),
         "backend_tests": (BACKEND_DIR / "tests", {".py"}),
-        "frontend_src": (FRONTEND_DIR / "src", {".js", ".jsx", ".css"}),
-        "frontend_tests": (FRONTEND_DIR / "tests", {".js", ".mjs"}),
         "custom_frontend_src": (CUSTOM_FRONTEND_DIR / "src", {".ts", ".tsx", ".css"}),
         "custom_frontend_tests": (CUSTOM_FRONTEND_DIR / "tests", {".ts", ".tsx"}),
         "custom_frontend_migrations": (CUSTOM_FRONTEND_DIR / "migrations", {".sql"}),
@@ -146,25 +143,21 @@ def collect_codebase_metrics() -> Dict[str, Any]:
     }
 
 
-def _count_executable_py_lines(py_file: Path) -> int:
-    count = 0
-    in_docstring = False
-    delim = ""
-    for raw in py_file.read_text(encoding="utf-8", errors="replace").splitlines():
-        s = raw.strip()
-        if not s or s.startswith("#"):
-            continue
-        if in_docstring:
-            if delim in s:
-                in_docstring = False
-            continue
-        if s.startswith('"""') or s.startswith("'''"):
-            delim = s[:3]
-            if s.count(delim) == 1:
-                in_docstring = True
-            continue
-        count += 1
-    return count
+def _get_executable_py_lines(py_file: Path) -> set[int]:
+    """Return the set of executable statement start lines using AST (excluding docstrings)."""
+    source = py_file.read_text(encoding="utf-8", errors="replace")
+    tree = ast.parse(source, filename=str(py_file))
+    lines: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.stmt):
+            if (
+                isinstance(node, ast.Expr)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
+                continue
+            lines.add(node.lineno)
+    return lines
 
 
 def collect_test_and_coverage_metrics() -> Dict[str, Any]:
@@ -181,21 +174,40 @@ def collect_test_and_coverage_metrics() -> Dict[str, Any]:
     failed_match = re.search(r"(\d+)\s+failed", pytest_proc.stdout)
     skipped_match = re.search(r"(\d+)\s+skipped", pytest_proc.stdout)
 
-    # 2. Measure backend line coverage using stdlib trace
-    import pytest as pytest_mod
-
+    # 2. Measure backend line coverage in a fresh Python subprocess so sys.modules is clean
     app_dir = (BACKEND_DIR / "app").resolve()
-    tracer = trace.Trace(count=1, trace=0)
-    tracer.runfunc(pytest_mod.main, ["-q", str(BACKEND_DIR / "tests")])
-    results = tracer.results()
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tmp:
+        cov_out_path = Path(tmp.name)
 
-    executed_by_file: Dict[Path, set] = {}
-    for (filename, lineno), hit_count in results.counts.items():
-        if hit_count <= 0:
-            continue
-        p = Path(filename).resolve()
-        if app_dir in p.parents and p.suffix == ".py":
-            executed_by_file.setdefault(p, set()).add(lineno)
+    trace_runner = (
+        "import json, trace, pytest\n"
+        "from pathlib import Path\n"
+        f"app_dir = Path({str(app_dir)!r}).resolve()\n"
+        "tracer = trace.Trace(count=1, trace=0)\n"
+        f"tracer.runfunc(pytest.main, ['-q', {str((BACKEND_DIR / 'tests').resolve())!r}])\n"
+        "hits = {}\n"
+        "for (fn, ln), cnt in tracer.results().counts.items():\n"
+        "    if cnt > 0:\n"
+        "        p = Path(fn).resolve()\n"
+        "        if app_dir in p.parents and p.suffix == '.py':\n"
+        "            hits.setdefault(str(p), []).append(ln)\n"
+        f"Path({str(cov_out_path)!r}).write_text(json.dumps(hits), encoding='utf-8')\n"
+    )
+    try:
+        subprocess.run(
+            [sys.executable, "-c", trace_runner],
+            cwd=ROOT_DIR,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        raw_hits = json.loads(cov_out_path.read_text(encoding="utf-8"))
+    finally:
+        cov_out_path.unlink(missing_ok=True)
+
+    executed_by_file: Dict[Path, set[int]] = {
+        Path(k).resolve(): set(v) for k, v in raw_hits.items()
+    }
 
     per_module_cov: Dict[str, Any] = {}
     total_exec_lines = 0
@@ -203,32 +215,19 @@ def collect_test_and_coverage_metrics() -> Dict[str, Any]:
     for py_file in sorted(app_dir.rglob("*.py")):
         if "__pycache__" in py_file.parts or py_file.name == "__init__.py":
             continue
-        exec_lines = _count_executable_py_lines(py_file)
-        hits = len(executed_by_file.get(py_file.resolve(), set()))
-        capped_hits = min(hits, exec_lines)
+        exec_set = _get_executable_py_lines(py_file)
+        exec_lines = len(exec_set)
+        hits = len(executed_by_file.get(py_file.resolve(), set()) & exec_set)
         total_exec_lines += exec_lines
-        total_hit_lines += capped_hits
+        total_hit_lines += hits
         rel = py_file.relative_to(BACKEND_DIR).as_posix()
         per_module_cov[rel] = {
             "executable_lines": exec_lines,
-            "executed_lines": capped_hits,
-            "coverage_pct": round((capped_hits / exec_lines) * 100, 1) if exec_lines else 100.0,
+            "executed_lines": hits,
+            "coverage_pct": round((hits / exec_lines) * 100, 1) if exec_lines else 100.0,
         }
 
-    # 3. Run frontend node tests
-    t1 = time.perf_counter()
-    node_proc = subprocess.run(
-        ["node", "--test", "timeline_frontend/tests/fetchEventDetails.test.mjs"],
-        cwd=ROOT_DIR,
-        capture_output=True,
-        text=True,
-    )
-    frontend_duration_s = round(time.perf_counter() - t1, 3)
-    fe_tests = re.search(r"tests\s+(\d+)", node_proc.stdout)
-    fe_pass = re.search(r"pass\s+(\d+)", node_proc.stdout)
-    fe_fail = re.search(r"fail\s+(\d+)", node_proc.stdout)
-
-    # 4. Run custom frontend Bun tests
+    # 3. Run custom frontend Bun tests
     t2 = time.perf_counter()
     bun_proc = subprocess.run(
         ["bun", "run", "test"],
@@ -252,20 +251,13 @@ def collect_test_and_coverage_metrics() -> Dict[str, Any]:
             "duration_seconds": backend_duration_s,
         },
         "backend_line_coverage": {
-            "method": "python_stdlib_trace",
+            "method": "python_stdlib_trace_subprocess_ast",
             "total_executable_lines": total_exec_lines,
             "total_executed_lines": total_hit_lines,
             "overall_coverage_pct": round((total_hit_lines / total_exec_lines) * 100, 1)
             if total_exec_lines
             else 0.0,
             "modules": per_module_cov,
-        },
-        "frontend_node_test": {
-            "exit_code": node_proc.returncode,
-            "total": int(fe_tests.group(1)) if fe_tests else 0,
-            "passed": int(fe_pass.group(1)) if fe_pass else 0,
-            "failed": int(fe_fail.group(1)) if fe_fail else 0,
-            "duration_seconds": frontend_duration_s,
         },
         "custom_frontend_bun_test": {
             "exit_code": bun_proc.returncode,
@@ -799,7 +791,6 @@ def collect_technical_specifications() -> Dict[str, Any]:
         for ln in (BACKEND_DIR / "requirements-ml.txt").read_text(encoding="utf-8").splitlines()
         if ln.strip() and not ln.strip().startswith(("#", "-", " "))
     ]
-    fe_pkg = json.loads((FRONTEND_DIR / "package.json").read_text(encoding="utf-8"))
     cf_pkg = json.loads((CUSTOM_FRONTEND_DIR / "package.json").read_text(encoding="utf-8"))
 
     return {
@@ -859,7 +850,6 @@ def collect_technical_specifications() -> Dict[str, Any]:
         "libraries": {
             "backend_core": req_core,
             "backend_optional_ml": req_ml,
-            "timeline_frontend_deps": fe_pkg.get("dependencies", {}),
             "custom_frontend_deps": cf_pkg.get("dependencies", {}),
         },
     }
@@ -1001,7 +991,6 @@ def main() -> None:
         "tests_and_coverage": collect_test_and_coverage_metrics(),
         "accuracy_and_pipelines": accuracy,
         "performance_and_scalability": performance,
-        "frontend_build": collect_frontend_metrics(),
         "custom_frontend_build": collect_custom_frontend_metrics(),
         "technical_specifications": collect_technical_specifications(),
         "honesty_audit": honesty_audit,

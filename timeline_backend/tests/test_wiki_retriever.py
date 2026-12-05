@@ -224,3 +224,34 @@ def test_async_fetch_images_filters_svgs_and_icons():
             return await retriever._fetch_images("Waterloo")
 
     assert asyncio.run(run()) == ["https://img/battle.jpg"]
+
+
+def test_wiki_retriever_search_fallback_http_errors_and_close():
+    import httpx
+    import pytest
+    from unittest.mock import MagicMock
+
+    retriever = WikiRetriever()
+
+    async def run():
+        mock_client = AsyncMock(spec=httpx.AsyncClient)
+        resp_404 = MagicMock(spec=httpx.Response, status_code=404)
+        resp_404.raise_for_status.side_effect = httpx.HTTPStatusError("404", request=MagicMock(), response=resp_404)
+        resp_ok = MagicMock(spec=httpx.Response, status_code=200)
+        resp_ok.json.return_value = {"query": {"search": [{"title": "French Revolution"}]}}
+        mock_client.get = AsyncMock(side_effect=[resp_404, resp_ok])
+        mock_client.is_closed = False
+        mock_client.aclose = AsyncMock()
+
+        with patch.object(retriever, "_get_client", new=AsyncMock(return_value=mock_client)):
+            with pytest.raises(httpx.HTTPStatusError):
+                await retriever._fetch_json("https://en.wikipedia.org/missing")
+            title = await retriever._search_title("French Rev")
+            assert title == "French Revolution"
+
+        retriever._client = mock_client
+        await retriever.close()
+        mock_client.aclose.assert_awaited_once()
+        assert retriever._client is None
+
+    asyncio.run(run())

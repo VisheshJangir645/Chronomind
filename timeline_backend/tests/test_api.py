@@ -334,3 +334,37 @@ def test_ready_returns_503_when_cache_unavailable():
 def test_timelines_missing_dataset_returns_404():
     resp = client.get("/api/v1/timelines/nonexistent-dataset-id")
     assert resp.status_code == 404
+
+
+def test_lifespan_and_dataset_stream_error_paths():
+    import json
+    with TestClient(app) as tc:
+        assert tc.get("/health").status_code == 200
+
+        # Invalid mapping on /api/v1/dataset/stream -> 400
+        bad_map = tc.post(
+            "/api/v1/dataset/stream",
+            files={"file": ("data.csv", b"date,title\n1776,Test\n", "text/csv")},
+            data={"mapping": "{invalid-json"},
+        )
+        assert bad_map.status_code == 400
+
+        # ValueError inside streaming ingest -> NDJSON error status 400
+        with patch("app.main.dataset_ingestor.ingest", side_effect=ValueError("Too many rows")):
+            with tc.stream(
+                "POST",
+                "/api/v1/dataset/stream",
+                files={"file": ("data.csv", b"date,title\n1776,Test\n", "text/csv")},
+            ) as stream_resp:
+                assert stream_resp.status_code == 200
+                items = [json.loads(line) for line in stream_resp.iter_lines() if line.strip()]
+        assert items[-1]["type"] == "error"
+        assert items[-1]["status"] == 400
+
+        # Unexpected error inside /api/v1/dataset -> HTTP 500
+        with patch("app.main.dataset_ingestor.ingest", side_effect=RuntimeError("Boom")):
+            err = tc.post(
+                "/api/v1/dataset",
+                files={"file": ("data.csv", b"date,title\n1776,Test\n", "text/csv")},
+            )
+        assert err.status_code == 500

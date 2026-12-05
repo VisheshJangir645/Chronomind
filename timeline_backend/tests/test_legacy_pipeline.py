@@ -106,3 +106,47 @@ def test_master_pipeline_process_document_end_to_end():
     assert events[0].date_normalized == "1776-01-01"
     assert events[0].confidence is not None
     assert 0.0 <= events[0].confidence.overall_score <= 1.0
+
+
+def test_legacy_t5_extractor_and_temporal_semantic_anchoring_mocked():
+    import numpy as np
+    from unittest.mock import MagicMock
+
+    extractor = TimelineExtractor()
+    mock_tok = MagicMock()
+    mock_tok.return_value = {"input_ids": [[1, 2]]}
+    mock_tok.decode = MagicMock(
+        side_effect=[
+            '```json\n{"date": "1789-07-14", "description": "Storming of Bastille", "actor": "Parisians", "location": "Paris", "significance_score": 9}\n```',
+            "not valid json",
+        ]
+    )
+    mock_model = MagicMock()
+    mock_model.generate = MagicMock(return_value=[[10, 20]])
+    extractor.tokenizer = mock_tok
+    extractor.model = mock_model
+
+    parsed = extractor.process_text("On July 14, 1789, Parisians stormed the Bastille.")
+    assert len(parsed) == 1
+    assert parsed[0]["date"] == "1789-07-14"
+
+    fallback = extractor.process_text("In 1945, World War II ended.")
+    assert len(fallback) == 1
+    assert fallback[0]["date"] == "1945-01-01"
+
+    # TemporalReasoner Stage 3 relative semantic anchoring with mock encoder
+    reasoner = TemporalReasoner()
+    mock_encoder = MagicMock()
+    mock_encoder.encode = MagicMock(side_effect=[np.array([[1.0, 0.0]]), np.array([[1.0, 0.0]])])
+    reasoner.encoder = mock_encoder
+    mock_util = MagicMock()
+    mock_util.cos_sim = MagicMock(return_value=[[0.92]])
+
+    with patch("app.services.temporal.util", mock_util):
+        anchored = reasoner.resolve_date(
+            "after the revolution",
+            global_knowledge_graph=[{"description": "French Revolution", "date_normalized": "1789-05-05"}],
+        )
+    assert anchored is not None
+    assert anchored["type"] == "relative_semantic_bound"
+    assert anchored["anchor_date"] == "1789-05-05"

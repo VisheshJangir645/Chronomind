@@ -222,3 +222,51 @@ def test_big_dataset_realtime_progress_streaming():
         "region",
         "archive_source",
     ]
+
+
+def test_redis_cache_backend_with_mocked_redis():
+    import types
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from app.services.cache import RedisCache
+
+    fake_client = MagicMock()
+    fake_client.get = AsyncMock(side_effect=['{"ok": true}', None])
+    fake_client.set = AsyncMock()
+    fake_client.delete = AsyncMock()
+    fake_client.ping = AsyncMock(return_value=True)
+    fake_client.aclose = AsyncMock()
+
+    fake_aioredis = types.ModuleType("redis.asyncio")
+    fake_aioredis.from_url = MagicMock(return_value=fake_client)
+    fake_redis_pkg = types.ModuleType("redis")
+    fake_redis_pkg.asyncio = fake_aioredis
+
+    with patch.dict(sys.modules, {"redis": fake_redis_pkg, "redis.asyncio": fake_aioredis}):
+        cache = RedisCache("redis://localhost:6379/0", default_ttl=120)
+        assert asyncio.run(cache.get("k1")) == {"ok": True}
+        assert asyncio.run(cache.get("k2")) is None
+        asyncio.run(cache.set("k1", {"ok": True}))
+        asyncio.run(cache.delete("k1"))
+        assert asyncio.run(cache.ping()) is True
+        asyncio.run(cache.close())
+
+    fake_client.set.assert_awaited_once()
+    fake_client.delete.assert_awaited_once_with("k1")
+    fake_client.aclose.assert_awaited_once()
+
+
+def test_dataset_ingestor_empty_and_explicit_mapping():
+    from app.schemas import ColumnMapping
+
+    ingestor = DatasetIngestor()
+    empty_events, empty_facets = ingestor.ingest(b"   ", "empty.csv")
+    assert empty_events == []
+    assert empty_facets.total_count == 0
+
+    csv_bytes = b"when_col,what_col,who_col\n1815-06-18,Battle of Waterloo,Napoleon\n"
+    mapping = ColumnMapping(date="when_col", title="what_col", people="who_col")
+    events, facets = ingestor.ingest(csv_bytes, "custom.csv", mapping=mapping, source_name="Custom")
+    assert len(events) == 1
+    assert events[0]["date_normalized"] == "1815-06-18"
+    assert events[0]["title"] == "Battle of Waterloo"
+    assert facets.available_actors == ["Napoleon"]

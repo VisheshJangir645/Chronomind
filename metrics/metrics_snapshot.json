@@ -1,11 +1,21 @@
 {
-  "generated_at_utc": "2026-12-01T12:08:08.754693+00:00",
+  "generated_at_utc": "2026-12-05T08:40:25.964000+00:00",
   "git": {
-    "total_commits": 29,
+    "total_commits": 31,
     "first_commit_date": "2026-04-11T12:03:50+05:30",
-    "latest_commit_date": "2026-12-01T17:14:45+05:30",
-    "latest_commit_subject": "Remove unused Studio scaffold components and dead ConfidenceScorer method",
+    "latest_commit_date": "2026-12-05T14:09:14+05:30",
+    "latest_commit_subject": "Rename Worker back to chronomind (chronomind.jangirvishesh.workers.dev)",
     "commits": [
+      {
+        "sha": "12653b0",
+        "date": "2026-12-05T14:09:14+05:30",
+        "subject": "Rename Worker back to chronomind (chronomind.jangirvishesh.workers.dev)"
+      },
+      {
+        "sha": "9442e9b",
+        "date": "2026-12-01T17:38:50+05:30",
+        "subject": "Automate Honesty Audit, add relative date anchoring & 5k-word benchmark, align docs"
+      },
       {
         "sha": "a23cf80",
         "date": "2026-12-01T17:14:45+05:30",
@@ -162,18 +172,8 @@
       },
       "backend_tests": {
         "files": 5,
-        "total_lines": 1171,
-        "non_empty_lines": 981
-      },
-      "frontend_src": {
-        "files": 8,
-        "total_lines": 580,
-        "non_empty_lines": 518
-      },
-      "frontend_tests": {
-        "files": 1,
-        "total_lines": 76,
-        "non_empty_lines": 68
+        "total_lines": 1328,
+        "non_empty_lines": 1109
       },
       "custom_frontend_src": {
         "files": 94,
@@ -191,18 +191,18 @@
         "non_empty_lines": 48
       },
       "github_workflows": {
-        "files": 2,
-        "total_lines": 112,
-        "non_empty_lines": 89
+        "files": 1,
+        "total_lines": 55,
+        "non_empty_lines": 42
       },
       "docs": {
         "files": 2,
-        "total_lines": 318,
-        "non_empty_lines": 235
+        "total_lines": 317,
+        "non_empty_lines": 234
       }
     },
-    "total_tracked_source_and_doc_files": 147,
-    "total_tracked_lines": 18488,
+    "total_tracked_source_and_doc_files": 137,
+    "total_tracked_lines": 17931,
     "runtime_packages": {
       "fastapi": true,
       "httpx": true,
@@ -220,120 +220,113 @@
   "tests_and_coverage": {
     "backend_pytest": {
       "exit_code": 0,
-      "passed": 41,
+      "passed": 46,
       "failed": 0,
       "skipped": 0,
-      "duration_seconds": 2.371
+      "duration_seconds": 3.194
     },
     "backend_line_coverage": {
-      "method": "python_stdlib_trace",
-      "total_executable_lines": 2226,
-      "total_executed_lines": 1074,
-      "overall_coverage_pct": 48.2,
+      "method": "python_stdlib_trace_subprocess_ast",
+      "total_executable_lines": 1554,
+      "total_executed_lines": 1279,
+      "overall_coverage_pct": 82.3,
       "modules": {
         "app/core/config.py": {
-          "executable_lines": 26,
-          "executed_lines": 5,
-          "coverage_pct": 19.2
-        },
-        "app/core/middleware.py": {
-          "executable_lines": 93,
-          "executed_lines": 29,
-          "coverage_pct": 31.2
-        },
-        "app/main.py": {
-          "executable_lines": 246,
-          "executed_lines": 0,
-          "coverage_pct": 0.0
-        },
-        "app/schemas.py": {
-          "executable_lines": 61,
-          "executed_lines": 2,
-          "coverage_pct": 3.3
-        },
-        "app/services/cache.py": {
-          "executable_lines": 80,
-          "executed_lines": 25,
-          "coverage_pct": 31.2
-        },
-        "app/services/confidence.py": {
-          "executable_lines": 37,
-          "executed_lines": 27,
-          "coverage_pct": 73.0
-        },
-        "app/services/dataset_ingestor.py": {
-          "executable_lines": 378,
-          "executed_lines": 247,
-          "coverage_pct": 65.3
-        },
-        "app/services/date_normalizer.py": {
-          "executable_lines": 167,
-          "executed_lines": 99,
-          "coverage_pct": 59.3
-        },
-        "app/services/embeddings.py": {
-          "executable_lines": 36,
-          "executed_lines": 5,
-          "coverage_pct": 13.9
-        },
-        "app/services/extractor.py": {
-          "executable_lines": 113,
-          "executed_lines": 38,
-          "coverage_pct": 33.6
-        },
-        "app/services/pipeline.py": {
-          "executable_lines": 75,
-          "executed_lines": 49,
-          "coverage_pct": 65.3
-        },
-        "app/services/source_aggregator.py": {
-          "executable_lines": 243,
-          "executed_lines": 175,
-          "coverage_pct": 72.0
-        },
-        "app/services/sources/base.py": {
-          "executable_lines": 35,
-          "executed_lines": 0,
-          "coverage_pct": 0.0
-        },
-        "app/services/sources/loc_provider.py": {
-          "executable_lines": 63,
-          "executed_lines": 40,
-          "coverage_pct": 63.5
-        },
-        "app/services/sources/openalex_provider.py": {
-          "executable_lines": 30,
-          "executed_lines": 16,
-          "coverage_pct": 53.3
-        },
-        "app/services/sources/wikidata_provider.py": {
-          "executable_lines": 62,
-          "executed_lines": 62,
+          "executable_lines": 21,
+          "executed_lines": 21,
           "coverage_pct": 100.0
         },
-        "app/services/sources/wikipedia_provider.py": {
+        "app/core/middleware.py": {
+          "executable_lines": 75,
+          "executed_lines": 46,
+          "coverage_pct": 61.3
+        },
+        "app/main.py": {
+          "executable_lines": 110,
+          "executed_lines": 33,
+          "coverage_pct": 30.0
+        },
+        "app/schemas.py": {
+          "executable_lines": 58,
+          "executed_lines": 58,
+          "coverage_pct": 100.0
+        },
+        "app/services/cache.py": {
+          "executable_lines": 71,
+          "executed_lines": 62,
+          "coverage_pct": 87.3
+        },
+        "app/services/confidence.py": {
+          "executable_lines": 20,
+          "executed_lines": 20,
+          "coverage_pct": 100.0
+        },
+        "app/services/dataset_ingestor.py": {
+          "executable_lines": 277,
+          "executed_lines": 229,
+          "coverage_pct": 82.7
+        },
+        "app/services/date_normalizer.py": {
+          "executable_lines": 129,
+          "executed_lines": 120,
+          "coverage_pct": 93.0
+        },
+        "app/services/embeddings.py": {
           "executable_lines": 33,
-          "executed_lines": 24,
-          "coverage_pct": 72.7
+          "executed_lines": 22,
+          "coverage_pct": 66.7
+        },
+        "app/services/extractor.py": {
+          "executable_lines": 76,
+          "executed_lines": 61,
+          "coverage_pct": 80.3
+        },
+        "app/services/pipeline.py": {
+          "executable_lines": 53,
+          "executed_lines": 44,
+          "coverage_pct": 83.0
+        },
+        "app/services/source_aggregator.py": {
+          "executable_lines": 148,
+          "executed_lines": 139,
+          "coverage_pct": 93.9
+        },
+        "app/services/sources/base.py": {
+          "executable_lines": 32,
+          "executed_lines": 31,
+          "coverage_pct": 96.9
+        },
+        "app/services/sources/loc_provider.py": {
+          "executable_lines": 41,
+          "executed_lines": 34,
+          "coverage_pct": 82.9
+        },
+        "app/services/sources/openalex_provider.py": {
+          "executable_lines": 25,
+          "executed_lines": 22,
+          "coverage_pct": 88.0
+        },
+        "app/services/sources/wikidata_provider.py": {
+          "executable_lines": 57,
+          "executed_lines": 52,
+          "coverage_pct": 91.2
+        },
+        "app/services/sources/wikipedia_provider.py": {
+          "executable_lines": 13,
+          "executed_lines": 13,
+          "coverage_pct": 100.0
         },
         "app/services/temporal.py": {
-          "executable_lines": 72,
-          "executed_lines": 38,
-          "coverage_pct": 52.8
+          "executable_lines": 45,
+          "executed_lines": 44,
+          "coverage_pct": 97.8
         },
         "app/services/wiki_retriever.py": {
-          "executable_lines": 376,
-          "executed_lines": 193,
-          "coverage_pct": 51.3
+          "executable_lines": 270,
+          "executed_lines": 228,
+          "coverage_pct": 84.4
         }
       }
-    },
-    "frontend_node_test": {
-      "exit_code": 0,
-      "total": 4,
-      "passed": 4,
-      "failed": 0,
-      "duration_seconds": 0.113
     },
     "custom_frontend_bun_test": {
       "exit_code": 0,
@@ -341,7 +334,7 @@
       "failed": 0,
       "expect_calls": 117,
       "test_files": 9,
-      "duration_seconds": 0.161
+      "duration_seconds": 0.175
     }
   },
   "accuracy_and_pipelines": {
@@ -411,8 +404,8 @@
       "schema_agnostic_min_year": 1,
       "schema_agnostic_max_year": 1,
       "bulk_1000_rows_ingested": 1000,
-      "bulk_1000_rows_seconds": 0.0181,
-      "throughput_rows_per_second": 55350.5
+      "bulk_1000_rows_seconds": 0.0175,
+      "throughput_rows_per_second": 57198.1
     },
     "legacy_pipeline": {
       "ml_t5_active": false,
@@ -457,66 +450,47 @@
     "endpoint_latencies_ms": {
       "GET /health": {
         "iterations": 10,
-        "mean_ms": 2.16,
-        "p50_ms": 1.82,
-        "p95_ms": 4.75
+        "mean_ms": 2.01,
+        "p50_ms": 1.78,
+        "p95_ms": 3.36
       },
       "GET /ready": {
         "iterations": 10,
-        "mean_ms": 1.76,
-        "p50_ms": 1.66,
-        "p95_ms": 2.55
+        "mean_ms": 1.83,
+        "p50_ms": 1.74,
+        "p95_ms": 2.25
       },
       "POST /api/v1/query (mocked Aggregator)": {
         "iterations": 10,
-        "mean_ms": 2.04,
-        "p50_ms": 1.9,
-        "p95_ms": 2.82
+        "mean_ms": 1.91,
+        "p50_ms": 1.87,
+        "p95_ms": 2.45
       },
       "POST /api/v1/dataset": {
         "iterations": 10,
-        "mean_ms": 2.56,
-        "p50_ms": 2.4,
-        "p95_ms": 3.37
+        "mean_ms": 2.26,
+        "p50_ms": 2.24,
+        "p95_ms": 2.54
       },
       "GET /api/v1/timelines/{id}": {
         "iterations": 10,
-        "mean_ms": 1.95,
-        "p50_ms": 1.84,
-        "p95_ms": 2.87
+        "mean_ms": 1.77,
+        "p50_ms": 1.63,
+        "p95_ms": 2.66
       },
       "POST /api/v1/extract (legacy)": {
         "iterations": 10,
-        "mean_ms": 2.24,
-        "p50_ms": 2.19,
-        "p95_ms": 3.53
+        "mean_ms": 2.07,
+        "p50_ms": 1.99,
+        "p95_ms": 2.52
       }
     },
     "document_5000_word_benchmark": {
       "word_count": 6800,
-      "wiki_retriever_ms": 138.37,
+      "wiki_retriever_ms": 141.1,
       "wiki_retriever_events": 3,
-      "master_pipeline_ms": 55.65,
+      "master_pipeline_ms": 79.43,
       "master_pipeline_events": 500
-    }
-  },
-  "frontend_build": {
-    "dist_exists": true,
-    "total_raw_bytes": 325150,
-    "total_gzip_bytes": 105688,
-    "assets": {
-      "assets/index-70s_Z1t0.js": {
-        "raw_bytes": 306109,
-        "gzip_bytes": 100873
-      },
-      "assets/index-B9u_1JJC.css": {
-        "raw_bytes": 18272,
-        "gzip_bytes": 4340
-      },
-      "index.html": {
-        "raw_bytes": 769,
-        "gzip_bytes": 475
-      }
     }
   },
   "custom_frontend_build": {
@@ -629,15 +603,6 @@
         "neo4j>=5.17.0",
         "spacy>=3.7.0"
       ],
-      "timeline_frontend_deps": {
-        "axios": "^1.6.8",
-        "clsx": "^2.1.0",
-        "framer-motion": "^11.0.8",
-        "lucide-react": "^0.358.0",
-        "react": "^18.2.0",
-        "react-dom": "^18.2.0",
-        "tailwind-merge": "^2.2.1"
-      },
       "custom_frontend_deps": {
         "@base-ui/react": "1.5.0",
         "@higgsfield/fnf": "workspace:*",
@@ -675,7 +640,7 @@
     {
       "id": "doc_5000_latency",
       "claim": "Sub-second deterministic processing on ~5,000-word documents & 1,000-row datasets",
-      "actual_state": "Measured 6800-word benchmark: WikiRetriever=138.37 ms, MasterPipeline=55.65 ms; DatasetIngestor 1,000 rows=0.0181 s.",
+      "actual_state": "Measured 6800-word benchmark: WikiRetriever=141.1 ms, MasterPipeline=79.43 ms; DatasetIngestor 1,000 rows=0.0175 s.",
       "status": "VERIFIED"
     },
     {

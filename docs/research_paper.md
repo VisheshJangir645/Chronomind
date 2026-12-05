@@ -36,7 +36,7 @@ ChronoMind's production architecture is built for low-latency serverless and con
 
 *   **Backend API:** Asynchronous Python FastAPI (`timeline_backend/`) with Pydantic v2 validation, sliding-window IP rate limiting (`RateLimitMiddleware`), `InMemoryTTLCache` (with optional Redis), and NDJSON streaming for large dataset ingestion.
 *   **Optional ML Prototypes:** `requirements-ml.txt` provides optional `FLAN-T5` (`TimelineExtractor`) and `all-MiniLM-L6-v2` (`ModelStore` / `TemporalReasoner`) support for legacy `/api/v1/extract`; in default runtime without heavy ML dependencies, `/api/v1/extract` runs a deterministic regex fallback.
-*   **Production Studio UI:** `custom frontend/app/` runs **TanStack Start + React 19** deployed on **Cloudflare Workers** (`https://web.chronomind.workers.dev`) with **Cloudflare D1** SQLite persistence (3 migrations) and an interactive SVG Relationship Map (`Timeline`, `Entities`, `Relationships`, `Evidence` formats and `Trace`, `Compare`, `Causal chain`, `Verify` hooks). A secondary Vite/React 18 SPA also exists in `timeline_frontend/`.
+*   **Production Studio UI:** `custom frontend/app/` runs **TanStack Start + React 19** deployed on **Cloudflare Workers** (`chronomind` worker) with **Cloudflare D1** SQLite persistence (3 migrations) and an interactive SVG Relationship Map (`Timeline`, `Entities`, `Relationships`, `Evidence` formats and `Trace`, `Compare`, `Causal chain`, `Verify` hooks).
 
 ## 5. Results & Evaluation
 All quantitative figures below are measured directly in [metrics/REPORT.md](../metrics/REPORT.md):

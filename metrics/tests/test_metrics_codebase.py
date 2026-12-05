@@ -8,7 +8,6 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 BACKEND_DIR = ROOT_DIR / "timeline_backend"
-FRONTEND_DIR = ROOT_DIR / "timeline_frontend"
 CUSTOM_FRONTEND_DIR = ROOT_DIR / "custom frontend" / "app"
 SNAPSHOT_PATH = ROOT_DIR / "metrics" / "metrics_snapshot.json"
 
@@ -27,7 +26,6 @@ def test_snapshot_top_level_structure():
         "tests_and_coverage",
         "accuracy_and_pipelines",
         "performance_and_scalability",
-        "frontend_build",
         "custom_frontend_build",
         "technical_specifications",
     ):
@@ -53,8 +51,6 @@ def test_codebase_file_and_line_counts_match_live_files():
     groups = {
         "backend_app": (BACKEND_DIR / "app", {".py"}),
         "backend_tests": (BACKEND_DIR / "tests", {".py"}),
-        "frontend_src": (FRONTEND_DIR / "src", {".js", ".jsx", ".css"}),
-        "frontend_tests": (FRONTEND_DIR / "tests", {".js", ".mjs"}),
         "custom_frontend_src": (CUSTOM_FRONTEND_DIR / "src", {".ts", ".tsx", ".css"}),
         "custom_frontend_tests": (CUSTOM_FRONTEND_DIR / "tests", {".ts", ".tsx"}),
         "custom_frontend_migrations": (CUSTOM_FRONTEND_DIR / "migrations", {".sql"}),
@@ -90,23 +86,20 @@ def test_runtime_package_availability_is_honest():
 def test_existing_test_suites_and_coverage_recorded():
     snap = _load_snapshot()
     be = snap["tests_and_coverage"]["backend_pytest"]
-    fe = snap["tests_and_coverage"]["frontend_node_test"]
     cf = snap["tests_and_coverage"]["custom_frontend_bun_test"]
     cov = snap["tests_and_coverage"]["backend_line_coverage"]
 
     assert be["exit_code"] == 0
-    assert be["passed"] >= 35
+    assert be["passed"] >= 45
     assert be["failed"] == 0
 
-    assert fe["exit_code"] == 0
-    assert fe["passed"] >= 4
-    assert fe["failed"] == 0
-
     assert cf["exit_code"] == 0
-    assert cf["passed"] >= 36
+    assert cf["passed"] >= 38
     assert cf["failed"] == 0
 
-    assert 0.0 < cov["overall_coverage_pct"] <= 100.0
+    assert 80.0 <= cov["overall_coverage_pct"] <= 100.0
+    assert cov["modules"]["app/main.py"]["coverage_pct"] > 0.0
+    assert cov["modules"]["app/services/sources/base.py"]["coverage_pct"] >= 90.0
     assert cov["total_executed_lines"] <= cov["total_executable_lines"]
     assert len(cov["modules"]) >= 18
 
@@ -172,7 +165,7 @@ def test_technical_specifications_and_confidence_match_live_code():
     libs = tech["libraries"]
     assert len(libs["backend_core"]) >= 6
     assert len(libs["backend_optional_ml"]) >= 8
-    assert "react" in libs["timeline_frontend_deps"]
+    assert "custom_frontend_deps" in libs
     assert "@tanstack/react-start" in libs["custom_frontend_deps"]
 
 

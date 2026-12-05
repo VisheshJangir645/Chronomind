@@ -56,22 +56,18 @@ def build_html(snap: Dict[str, Any]) -> str:
     tc = snap["tests_and_coverage"]
     acc = snap["accuracy_and_pipelines"]
     perf = snap["performance_and_scalability"]
-    fe = snap["frontend_build"]
     cfb = snap["custom_frontend_build"]
 
     be_tests = tc["backend_pytest"]
-    fe_tests = tc["frontend_node_test"]
     cf_tests = tc["custom_frontend_bun_test"]
     cov = tc["backend_line_coverage"]
 
-    total_suite_tests = be_tests["passed"] + fe_tests["passed"] + cf_tests["passed"]
+    total_suite_tests = be_tests["passed"] + cf_tests["passed"]
 
     # Codebase rows
     group_labels = {
         "backend_app": "timeline_backend/app",
         "backend_tests": "timeline_backend/tests",
-        "frontend_src": "timeline_frontend/src",
-        "frontend_tests": "timeline_frontend/tests",
         "custom_frontend_src": "custom frontend/app/src",
         "custom_frontend_tests": "custom frontend/app/tests",
         "custom_frontend_migrations": "custom frontend/app/migrations",
@@ -114,14 +110,6 @@ def build_html(snap: Dict[str, Any]) -> str:
         for ep, v in perf["endpoint_latencies_ms"].items()
     )
 
-    # Frontend dist rows
-    fe_rows = "\n".join(
-        f"<tr><td><code>{html.escape(asset)}</code></td>"
-        f"<td class='num'>{_fmt_bytes(info['raw_bytes'])}</td>"
-        f"<td class='num'>{_fmt_bytes(info['gzip_bytes'])}</td></tr>"
-        for asset, info in fe["assets"].items()
-    )
-
     ms = acc["multi_source_aggregator"]
     dn = acc["date_normalizer"]
     tr = acc["temporal_reasoner"]
@@ -153,7 +141,6 @@ def build_html(snap: Dict[str, Any]) -> str:
     lib_purpose_map = [
         ("Backend Core", ", ".join(libs["backend_core"]), "FastAPI REST API, Pydantic v2 validation, async httpx multi-source fetching, Uvicorn ASGI, python-dateutil parsing, multipart CSV/TSV/JSON uploads"),
         ("Backend Optional ML", ", ".join(libs["backend_optional_ml"]), "Optional legacy /api/v1/extract NLP: FLAN-T5 Seq2Seq, SBERT 384-d embeddings, FAISS vector search, spaCy NER, Neo4j graph (inactive in default runtime)"),
-        ("Timeline Frontend", ", ".join(f"{k} ({v})" for k, v in libs["timeline_frontend_deps"].items()), "React 18 + Vite 8 SPA, Axios API client, Framer Motion animations, Lucide icons, Tailwind class utilities"),
         ("Cloudflare Studio App", "@tanstack/react-start, @tanstack/react-router, @tanstack/react-query, react 19, @cloudflare/workers-types, zod", "SSR/Workers full-stack studio, D1 SQLite persistence, SVG relationship map, typed server functions, schema validation"),
     ]
     lib_rows = "\n".join(
@@ -417,7 +404,7 @@ def build_html(snap: Dict[str, Any]) -> str:
   <div class="kpi-card">
     <div class="kpi-label">Unit &amp; Integration Tests</div>
     <div class="kpi-value">{total_suite_tests} / {total_suite_tests} Passed</div>
-    <div class="kpi-sub">{be_tests["passed"]} Pytest &bull; {fe_tests["passed"]} Node &bull; {cf_tests["passed"]} Bun ({cf_tests["expect_calls"]} expects) + 15 proof</div>
+    <div class="kpi-sub">{be_tests["passed"]} Pytest &bull; {cf_tests["passed"]} Bun ({cf_tests["expect_calls"]} expects) + 16 proof</div>
   </div>
   <div class="kpi-card">
     <div class="kpi-label">Backend Line Coverage</div>
@@ -462,7 +449,6 @@ def build_html(snap: Dict[str, Any]) -> str:
   </thead>
   <tbody>
     <tr><td>Backend Core (<code>pytest timeline_backend/tests</code>)</td><td class="num">{be_tests["passed"]}</td><td class="num">{be_tests["failed"]}</td><td class="num">{be_tests["duration_seconds"]:.3f} s</td><td><span class="badge-pass">PASS</span></td></tr>
-    <tr><td>Frontend Utils (<code>node --test timeline_frontend/tests</code>)</td><td class="num">{fe_tests["passed"]}</td><td class="num">{fe_tests["failed"]}</td><td class="num">{fe_tests["duration_seconds"]:.3f} s</td><td><span class="badge-pass">PASS</span></td></tr>
     <tr><td>Cloudflare Studio App (<code>bun run test</code>, {cf_tests["test_files"]} files, {cf_tests["expect_calls"]} expects)</td><td class="num">{cf_tests["passed"]}</td><td class="num">{cf_tests["failed"]}</td><td class="num">{cf_tests["duration_seconds"]:.3f} s</td><td><span class="badge-pass">PASS</span></td></tr>
   </tbody>
 </table>
@@ -488,7 +474,7 @@ def build_html(snap: Dict[str, Any]) -> str:
       <li><strong>Corroborated:</strong> {ms["corroborated_events"]} multi-source events</li>
       <li><strong>Conflicts Detected:</strong> {ms["conflicts_detected"]} date conflict flagged</li>
       <li><strong>Causal Links:</strong> {ms["post_merge_causal_links"]} post-merge <code>related_to</code> link</li>
-      <li><strong>Confidence Calibration:</strong> {ms["corroborated_mean_confidence"]:.3f} (corroborated) &gt; {ms["single_source_mean_confidence"]:.3f} (single) &gt; {ms["conflicted_mean_confidence"]:.3f} (conflict)</li>
+      <li><strong>Confidence Calibration:</strong> {ms["corroborated_mean_confidence"]:.3f} (corroborated) &gt; {ms["conflicted_mean_confidence"]:.3f} (conflict) &gt; {ms["single_source_mean_confidence"]:.3f} (single)</li>
       <li><strong>Fault Tolerance:</strong> {ms["fault_tolerance_surviving_events_on_provider_error"]} surviving event on simulated provider 503</li>
     </ul>
   </div>
@@ -545,27 +531,14 @@ def build_html(snap: Dict[str, Any]) -> str:
   </div>
 </div>
 
-<h2>5. Frontend &amp; Cloudflare Studio Build Artifacts</h2>
-<div class="two-col">
-  <div>
-    <h3><code>timeline_frontend/dist</code> (React 18 + Vite 8)</h3>
-    <table>
-      <thead><tr><th>Asset</th><th class="num">Raw Size</th><th class="num">Gzip Size</th></tr></thead>
-      <tbody>
-        {fe_rows}
-        <tr class="total-row"><td>Total</td><td class="num">{_fmt_bytes(fe["total_raw_bytes"])}</td><td class="num">{_fmt_bytes(fe["total_gzip_bytes"])}</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <div class="box">
-    <h3><code>custom frontend/app</code> (Cloudflare Workers + D1)</h3>
-    <ul>
-      <li><strong>Wrangler Config:</strong> <code>wrangler.jsonc</code> present ({cfb["wrangler_config_exists"]})</li>
-      <li><strong>D1 SQL Migrations:</strong> {cfb["d1_migrations_count"]} migrations</li>
-      <li><strong>Client Bundle (<code>dist/client</code>):</strong> {cfb["dist_client_file_count"]} files, {_fmt_bytes(cfb["dist_client_raw_bytes"])}</li>
-      <li><strong>Worker Bundle (<code>dist/server/server.js</code>):</strong> {_fmt_bytes(cfb["dist_server_bytes"])}</li>
-    </ul>
-  </div>
+<h2>5. Cloudflare Studio Build Artifacts (<code>custom frontend/app</code>)</h2>
+<div class="box">
+  <ul>
+    <li><strong>Wrangler Config:</strong> <code>wrangler.jsonc</code> present ({cfb["wrangler_config_exists"]})</li>
+    <li><strong>D1 SQL Migrations:</strong> {cfb["d1_migrations_count"]} migrations (<code>0001_init.sql</code>&ndash;<code>0003_chronomind_timelines.sql</code>)</li>
+    <li><strong>Client Bundle (<code>dist/client</code>):</strong> {cfb["dist_client_file_count"]} files, {_fmt_bytes(cfb["dist_client_raw_bytes"])}</li>
+    <li><strong>Worker Bundle (<code>dist/server/server.js</code>):</strong> {_fmt_bytes(cfb["dist_server_bytes"])}</li>
+  </ul>
 </div>
 
 <h2>6. Honesty Audit: Documentation vs. Reality</h2>
@@ -635,13 +608,12 @@ def build_html(snap: Dict[str, Any]) -> str:
     <li><strong>1. Re-collect all metrics from live code &amp; benchmarks:</strong> <code>python metrics/collect_metrics.py</code> (writes <code>metrics/metrics_snapshot.json</code>)</li>
     <li><strong>2. Regenerate this PDF report:</strong> <code>python metrics/generate_pdf.py</code> (renders <code>metrics/ChronoMind_Metrics_Report.pdf</code>)</li>
     <li><strong>3. Run all backend + metrics proof tests:</strong> <code>pytest timeline_backend/tests metrics/tests -v</code></li>
-    <li><strong>4. Run frontend utility + build proof tests:</strong> <code>node --test timeline_frontend/tests/fetchEventDetails.test.mjs metrics/tests/test_metrics_frontend.mjs</code></li>
-    <li><strong>5. Run Cloudflare Studio app tests:</strong> <code>cd "custom frontend/app" &amp;&amp; bun run test</code></li>
+    <li><strong>4. Run Cloudflare Studio app tests:</strong> <code>cd "custom frontend/app" &amp;&amp; bun run test</code></li>
   </ul>
 </div>
 
 <div class="footer-note">
-  Generated from <code>metrics/metrics_snapshot.json</code> &bull; Verified by <code>pytest timeline_backend/tests metrics/tests</code>, <code>node --test</code>, and <code>bun run test</code>
+  Generated from <code>metrics/metrics_snapshot.json</code> &bull; Verified by <code>pytest timeline_backend/tests metrics/tests</code> and <code>bun run test</code>
 </div>
 
 </body>

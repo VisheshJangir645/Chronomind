@@ -14,7 +14,7 @@ ChronoMind turns historical queries, unstructured narratives, and arbitrary tabu
 ## Key Capabilities
 
 - **Multi-Source Historical Corroboration (`POST /api/v1/query`):** Queries **Wikipedia**, **Wikidata (SPARQL)**, **Library of Congress**, and **OpenAlex** concurrently, merges overlapping events, flags date conflicts across sources, and computes transparent confidence scores.
-- **Schema-Agnostic Dataset Ingestion (`POST /api/v1/dataset`):** Upload `CSV`, `TSV`, `JSON`, or `JSONL` exports (including nested DB/API JSON). Automatically flattens records, infers columns via header aliases and content heuristics (or accepts explicit `ColumnMapping`), preserves unmapped fields as `key_facts`, and caches paginated facets.
+- **Schema-Agnostic Dataset Ingestion (`POST /api/v1/dataset` & `POST /api/v1/dataset/stream`):** Upload `CSV`, `TSV`, `JSON`, or `JSONL` exports (including nested DB/API JSON). Automatically flattens records, infers columns via header aliases and content heuristics (or accepts explicit `ColumnMapping`), preserves unmapped fields as `key_facts`, streams NDJSON progress for large files, and caches paginated facets.
 - **Faceted Timeline Exploration (`GET /api/v1/timelines/{dataset_id}`):** Filter cached dataset timelines by keyword (`q`), year range (`start_year`, `end_year`), `actor`, and `location` with pagination.
 - **Studio Workspace (`custom frontend/app/`):** TanStack Start + React 19 UI on Cloudflare Workers + D1 with Archive/Dataset composer modes, interactive timeline & SVG relationship map, entity index, and saved project timelines.
 
@@ -24,21 +24,20 @@ ChronoMind turns historical queries, unstructured narratives, and arbitrary tabu
 
 ```text
 chronomind/
-├── .github/workflows/       # CI (backend + Studio frontend) & GitHub Pages deployment
+├── .github/workflows/       # CI (backend + Studio frontend)
 ├── custom frontend/app/     # Primary Studio UI (TanStack Start + Cloudflare Workers + D1)
 ├── docs/                    # Academic project report & research proposal
 ├── metrics/                 # Deterministic benchmarks, snapshot, and audit report
-├── timeline_backend/        # FastAPI service (Docker / Render)
-│   ├── app/
-│   │   ├── core/            # Env config, proxy-aware rate limiting, request ID middleware
-│   │   ├── main.py          # API routes (/api/v1/query, /dataset, /timelines/{id}, /extract, /health, /ready)
-│   │   ├── schemas.py       # Pydantic v2 request/response models
-│   │   └── services/        # source_aggregator, sources/*, wiki_retriever, dataset_ingestor, date_normalizer, cache
-│   ├── tests/               # Pytest unit & API test suite
-│   ├── Dockerfile
-│   ├── requirements.txt     # Lightweight runtime dependencies
-│   └── requirements-ml.txt  # Optional ML dependencies for legacy /api/v1/extract
-└── timeline_frontend/       # Lightweight React 18 + Vite static UI (GitHub Pages / Nginx)
+└── timeline_backend/        # FastAPI service (Docker / Render)
+    ├── app/
+    │   ├── core/            # Env config, proxy-aware rate limiting, request ID middleware
+    │   ├── main.py          # API routes (/api/v1/query, /dataset, /dataset/stream, /timelines/{id}, /extract, /health, /ready)
+    │   ├── schemas.py       # Pydantic v2 request/response models
+    │   └── services/        # source_aggregator, sources/*, wiki_retriever, dataset_ingestor, date_normalizer, cache
+    ├── tests/               # Pytest unit & API test suite
+    ├── Dockerfile
+    ├── requirements.txt     # Lightweight runtime dependencies
+    └── requirements-ml.txt  # Optional ML dependencies for legacy /api/v1/extract
 ```
 
 ---
@@ -83,20 +82,6 @@ bun run test
 bun run lint
 bun run typecheck
 bun run build
-```
-
-### 3. Lightweight Static Frontend (`timeline_frontend`)
-```bash
-cd timeline_frontend
-cp .env.example .env.local
-npm install
-npm run dev
-```
-
-Run static frontend tests & build:
-```bash
-node --test timeline_frontend/tests/fetchEventDetails.test.mjs
-cd timeline_frontend && npm run build
 ```
 
 ---

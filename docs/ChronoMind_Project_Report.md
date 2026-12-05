@@ -66,17 +66,17 @@ I am also grateful to my fellow students and peers who provided constructive fee
 **Explanation:** ChronoMind implements a deterministic multi-source historical corroboration engine. It combines `SourceAggregator` (concurrently querying Wikipedia, Wikidata, Library of Congress, and OpenAlex), a 5-stage `WikiRetriever` pipeline, context-anchored `DateNormalizer`, and a schema-agnostic `DatasetIngestor` with real-time NDJSON streaming. Optional ML dependencies (`FLAN-T5`, `SentenceTransformers`, `FAISS`, `Neo4j`) are isolated in `requirements-ml.txt` and inactive in the default runtime; see [metrics/ChronoMind_Metrics_Report.pdf](../metrics/ChronoMind_Metrics_Report.pdf) for verified runtime metrics.
 
 ### Q2. Platform Used for Deployment
-☑ Web Application (TanStack Start + React 19 on Cloudflare Workers/D1 + Vite/React 18 SPA + FastAPI backend)  
+☑ Web Application (TanStack Start + React 19 on Cloudflare Workers/D1 + FastAPI backend)  
 ☐ Mobile Application  
 ☐ Desktop Application  
 ☐ Messaging Platform  
 ☐ Cloud API only (no UI)  
 
-**Explanation:** The production frontend (`custom frontend/app/`) runs on **Cloudflare Workers** (`https://web.chronomind.workers.dev`) with **Cloudflare D1** persistence, backed by a Python **FastAPI** service on Render (`https://chronomind-backend.onrender.com`). A standalone React 18 + Vite SPA also resides in `timeline_frontend/`.
+**Explanation:** The production frontend (`custom frontend/app/`) runs on **Cloudflare Workers** (`chronomind` worker) with **Cloudflare D1** persistence, backed by a Python **FastAPI** service on Render (`https://chronomind-backend.onrender.com`).
 
 ### Q3. Deployment Link / Access Details
 
-**Frontend Studio URL:** https://web.chronomind.workers.dev  
+**Frontend Studio:** Cloudflare Workers (`custom frontend/app/`, worker name `chronomind`)  
 **Backend API URL:** https://chronomind-backend.onrender.com/api/v1/query  
 **Metrics Report:** [metrics/REPORT.md](../metrics/REPORT.md) | [metrics/ChronoMind_Metrics_Report.pdf](../metrics/ChronoMind_Metrics_Report.pdf)
 
@@ -162,11 +162,10 @@ I am also grateful to my fellow students and peers who provided constructive fee
 | Layer | Technology / Tool |
 | :--- | :--- |
 | **Production Frontend** | TanStack Start, React 19, TypeScript, Tailwind CSS, SVG Relationship Map (`custom frontend/app/`) |
-| **Legacy / Alt Frontend** | React 18, Vite 8, Tailwind CSS, Framer Motion, Lucide React (`timeline_frontend/`) |
 | **Backend** | Python, FastAPI, Uvicorn, Pydantic v2, `httpx`, `python-dateutil` |
 | **Caching & Persistence** | `InMemoryTTLCache` (optional Redis) on backend; Cloudflare D1 SQLite on Workers |
 | **Optional ML (`requirements-ml.txt`)** | HuggingFace Transformers (`FLAN-T5`), SentenceTransformers (`all-MiniLM-L6-v2`), FAISS, Neo4j (inactive by default) |
-| **Cloud / Hosting** | Cloudflare Workers (`web.chronomind.workers.dev`) + Render (`chronomind-backend.onrender.com`) |
+| **Cloud / Hosting** | Cloudflare Workers (`chronomind` worker) + Render (`chronomind-backend.onrender.com`) |
 
 ---
 
@@ -231,9 +230,9 @@ The ChronoMind web interface consists of:
 ---
 
 ## Section G: GitHub Repository Link
-**Repository URL:** [Insert GitHub Link]
+**Repository URL:** https://github.com/VisheshJangir645/Chronomind
 
-The repository is structured into `timeline_frontend/` and `timeline_backend/`. Both folders include their respective dependencies (`package.json`, `requirements.txt`) and instructions for local execution.
+The repository is structured into `custom frontend/app/` (Cloudflare Workers Studio UI) and `timeline_backend/` (FastAPI backend), along with `metrics/` and `docs/`. Both app folders include their respective dependencies (`package.json`, `requirements.txt`) and instructions for local execution.
 
 ---
 
@@ -262,5 +261,5 @@ I confirm that the information provided above is accurate to the best of my know
 
 - **Active Backend (`timeline_backend/`):** Asynchronous FastAPI service orchestrating `SourceAggregator` across **4** providers (`Wikipedia`, `Wikidata`, `Library of Congress`, `OpenAlex`) with cross-source corroboration, date conflict detection, `DatasetIngestor` (`CSV`/`TSV`/`JSON`/`JSONL`), `InMemoryTTLCache` (optional Redis), and sliding-window `RateLimitMiddleware`.
 - **Legacy `/api/v1/extract`:** Falls back to deterministic regex + 384-dim zero vectors when optional `requirements-ml.txt` packages (`transformers`, `torch`, `sentence-transformers`, `faiss`, `neo4j`, `spacy`) are not installed.
-- **Frontends:** `timeline_frontend/` (React 18 + Vite 8 + Tailwind CSS) and `custom frontend/app/` (TanStack Start + React 19 + Cloudflare Workers + D1 `chronomind-db`).
+- **Frontend:** `custom frontend/app/` (TanStack Start + React 19 + Cloudflare Workers + D1 `chronomind-db`).
 - **Verified Benchmarks:** See [metrics/ChronoMind_Metrics_Report.pdf](file:///d:/projects/chronomind/metrics/ChronoMind_Metrics_Report.pdf) and [metrics/REPORT.md](file:///d:/projects/chronomind/metrics/REPORT.md) (`78/78` app tests + `15` proof tests passing, `75.0%` backend line coverage).
